@@ -2,8 +2,10 @@
 
 ## Integrity
 - Original filename: `MegaMagic-Offline-Vouchers.zip`
+- Repository path: repository root (`MegaMagic-Offline-Vouchers.zip`)
 - SHA-256: `8f7ea3ce3ba1b452df7f9944d6bab6e4c5052a54bc796e7941bf996d798444ef`
 - Size: 73,962 bytes
+- Repository Git blob SHA-1: `a9434be92c8f6c7ae9105efa842475deb6349aaa`, matching the original file's locally computed Git blob SHA-1
 - ZIP integrity test: passed
 - Members: `index.html`, `README.md`, `router-portal/preview.html`, `router-portal/login.html`, and `router-portal/bg.jpg` (plus directory entries)
 - The supplied archive was inspected read-only; its bytes were not changed.
@@ -36,4 +38,4 @@
 - Rebuild the app with secure local persistence and encrypted backup, but retain a compatibility import path for the old backup format only after its schema is inspected and tested.
 
 ## Evidence boundary
-This note records what the bundled README says and what the archive structure/hash test confirmed. It is not a claim that RouterOS commands were executed, that a physical router was tested, or that all UI behavior in `index.html` has been exhaustively audited. The original archive binary still needs to be committed unchanged to `legacy-baseline/` before Milestone 0 can be closed.
+This note records what the bundled README says and what the archive structure/hash test confirmed. It is not a claim that RouterOS commands were executed, that a physical router was tested, or that all UI behavior in `index.html` has been exhaustively audited. The exact original archive is now committed unchanged; see `legacy-baseline/UPLOAD_STATUS.md` for verification evidence.
