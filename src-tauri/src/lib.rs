@@ -1,4 +1,5 @@
 mod db;
+mod plans;
 mod vouchers;
 
 #[tauri::command]
@@ -17,6 +18,21 @@ fn create_voucher_batch(
     vouchers::create_batch(&path, batch_name, quantity).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn list_voucher_plans(app: tauri::AppHandle) -> Result<Vec<plans::VoucherPlan>, String> {
+    let path = db::database_path(&app)?;
+    plans::list_plans(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_voucher_plan(
+    app: tauri::AppHandle,
+    input: plans::CreatePlanInput,
+) -> Result<plans::VoucherPlan, String> {
+    let path = db::database_path(&app)?;
+    plans::create_plan(&path, input).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -27,7 +43,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_recent_vouchers,
-            create_voucher_batch
+            create_voucher_batch,
+            list_voucher_plans,
+            create_voucher_plan
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");
