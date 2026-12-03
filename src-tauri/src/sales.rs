@@ -389,4 +389,46 @@ mod tests {
         assert_eq!(sales_overview(&path).unwrap().today_count, 0);
         let _ = std::fs::remove_file(path);
     }
+    #[test]
+    fn report_reconciles_revenue_vouchers_and_payment_methods() {
+        let (path, codes) = setup();
+        create_sale(
+            &path,
+            CreateSaleInput {
+                voucher_codes: codes[..2].to_vec(),
+                unit_price: 1200,
+                payment_method: "cash".into(),
+                note: None,
+            },
+        )
+        .unwrap();
+        create_sale(
+            &path,
+            CreateSaleInput {
+                voucher_codes: vec![codes[2].clone()],
+                unit_price: 500,
+                payment_method: "mobile".into(),
+                note: None,
+            },
+        )
+        .unwrap();
+
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let report = sales_report(&path, today.clone(), today).unwrap();
+        assert_eq!(report.sales_count, 2);
+        assert_eq!(report.voucher_count, 3);
+        assert_eq!(report.revenue, 2900);
+        assert_eq!(report.daily.len(), 1);
+        assert_eq!(report.payments.len(), 2);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn report_rejects_invalid_or_reversed_dates() {
+        let (path, _) = setup();
+        assert!(sales_report(&path, "not-a-date".into(), "2026-12-04".into()).is_err());
+        assert!(sales_report(&path, "2026-12-05".into(), "2026-12-04".into()).is_err());
+        let _ = std::fs::remove_file(path);
+    }
+
 }
