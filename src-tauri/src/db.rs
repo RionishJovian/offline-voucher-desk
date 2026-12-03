@@ -56,7 +56,10 @@ pub fn initialize(path: &Path) -> Result<()> {
     let has_plan_id: bool = {
         let mut statement = connection.prepare("PRAGMA table_info(voucher_batches)")?;
         let columns = statement.query_map([], |row| row.get::<_, String>(1))?;
-        columns.collect::<Result<Vec<_>>>()?.iter().any(|name| name == "plan_id")
+        columns
+            .collect::<Result<Vec<_>>>()?
+            .iter()
+            .any(|name| name == "plan_id")
     };
     if !has_plan_id {
         connection.execute(
