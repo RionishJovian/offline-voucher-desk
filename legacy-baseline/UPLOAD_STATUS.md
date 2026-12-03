@@ -1,6 +1,6 @@
 # Legacy baseline archive status
 
-<badge>Verified in repository</badge>
+**Status: verified in repository.**
 
 The original archive is committed unchanged at the repository root: `MegaMagic-Offline-Vouchers.zip`.
 
