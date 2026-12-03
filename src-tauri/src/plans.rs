@@ -70,6 +70,7 @@ pub fn create_plan(path: &Path, input: CreatePlanInput) -> Result<VoucherPlan> {
     let created_at = Utc::now().to_rfc3339();
     let name = input.name.trim().to_owned();
     let connection = Connection::open(path)?;
+    connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.execute(
         "INSERT INTO voucher_plans
          (id, name, plan_type, duration_days, download_limit_bytes, upload_limit_bytes, device_limit, throttle_kbps, created_at)
