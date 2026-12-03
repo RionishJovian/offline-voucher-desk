@@ -1,18 +1,21 @@
 # Legacy baseline archive status
 
-**Status: blocked — archive file is not present in this repository.**
+**Status: received and verified locally; repository binary upload still pending.**
 
-The manifest at `legacy-baseline/SHA256SUMS.txt` records the expected SHA-256:
+The original archive was supplied in this conversation and inspected without modifying its bytes.
+
+Expected SHA-256 from `SHA256SUMS.txt`:
 
 ```text
 8f7ea3ce3ba1b452df7f9944d6bab6e4c5052a54bc796e7941bf996d798444ef  MegaMagic-Offline-Vouchers.zip
 ```
 
-The archive path `legacy-baseline/MegaMagic-Offline-Vouchers.zip` currently returns not found on the repository's main branch. Therefore:
+Actual SHA-256: identical.
 
-- The checksum has **not** been independently verified.
-- No archive has been extracted or inspected.
-- The legacy source has not been modified or replaced.
-- Milestone 0 cannot be marked complete until the exact original archive is uploaded and its checksum matches the manifest.
+- Archive size: 73,962 bytes.
+- ZIP integrity test: passed; no corrupt member found.
+- Entries: 7 (including directory entries).
+- The archive has not been rewritten or repackaged.
+- The original binary is **not yet committed to this repository**. The available GitHub file-writing connector accepts UTF-8 text, not binary uploads.
 
-Do not create a replacement archive or change the expected checksum to make the check pass. Obtain the original file from the user-provided source or its original storage location.
+Do not create a replacement archive or change the expected checksum. Milestone 0 remains incomplete until this exact binary is committed unchanged and verified from the repository.
