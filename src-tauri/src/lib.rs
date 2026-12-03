@@ -1,5 +1,6 @@
 mod db;
-mod plans;\nmod sales;
+mod plans;
+mod sales;
 mod vouchers;
 
 #[tauri::command]
@@ -67,7 +68,8 @@ fn get_sales_overview(app: tauri::AppHandle) -> Result<sales::SalesOverview, Str
     let path = db::database_path(&app)?;
     sales::sales_overview(&path).map_err(|e| e.to_string())
 }
-\n#[cfg_attr(mobile, tauri::mobile_entry_point)]
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -81,7 +83,9 @@ pub fn run() {
             set_voucher_status,
             create_voucher_batch,
             list_voucher_plans,
-            create_voucher_plan
+            create_voucher_plan,
+            create_sale,
+            get_sales_overview
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");

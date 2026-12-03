@@ -10,7 +10,8 @@ type Voucher = {
 };
 type BatchResult = { batchId: string; batchName: string; planId: string; count: number };
 type PlanType = "standard" | "vip" | "staff";
-type SalesOverview = { todayCount: number; todayTotal: number; recentSales: { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string }[] };\ntype VoucherPlan = {
+type SalesOverview = { todayCount: number; todayTotal: number; recentSales: { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string }[] };
+type VoucherPlan = {
   id: string; name: string; planType: PlanType; durationDays: number | null;
   downloadLimitBytes: number | null; uploadLimitBytes: number | null;
   deviceLimit: number; createdAt: string;
@@ -26,7 +27,13 @@ export default function App() {
   const [batchName, setBatchName] = useState("Walk-in customers");
   const [quantity, setQuantity] = useState(10);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
-  const [plans, setPlans] = useState<VoucherPlan[]>([]);\n  const [sales, setSales] = useState<SalesOverview>({ todayCount: 0, todayTotal: 0, recentSales: [] });\n  const [saleCodes, setSaleCodes] = useState("");\n  const [salePrice, setSalePrice] = useState("0");\n  const [paymentMethod, setPaymentMethod] = useState("cash");\n  const [saleBusy, setSaleBusy] = useState(false);\n  const [saleNotice, setSaleNotice] = useState("");
+  const [plans, setPlans] = useState<VoucherPlan[]>([]);
+  const [sales, setSales] = useState<SalesOverview>({ todayCount: 0, todayTotal: 0, recentSales: [] });
+  const [saleCodes, setSaleCodes] = useState("");
+  const [salePrice, setSalePrice] = useState("0");
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [saleBusy, setSaleBusy] = useState(false);
+  const [saleNotice, setSaleNotice] = useState("");
   const [selectedPlanId, setSelectedPlanId] = useState("");
   const [planName, setPlanName] = useState("Standard 2GB");
   const [planType, setPlanType] = useState<PlanType>("standard");
@@ -52,7 +59,8 @@ export default function App() {
         invoke<VoucherPlan[]>("list_voucher_plans")
       ]);
       setVouchers(rows);
-      setPlans(savedPlans);\n      setSales(overview);
+      setPlans(savedPlans);
+      setSales(overview);
       setSelectedPlanId(current => current || savedPlans[0]?.id || "");
     } catch (error) {
       setNotice(String(error));
