@@ -1,13 +1,13 @@
 name: Desktop foundation CI
 
+# Validate each branch commit once. Commit checks remain visible on its PR,
+# avoiding duplicate push and pull_request runs for the same change.
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [main, "feat/**"]
 
 concurrency:
-  group: desktop-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: desktop-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
