@@ -29,7 +29,19 @@ pub fn initialize(path: &Path) -> Result<()> {
             status TEXT NOT NULL DEFAULT 'available'
                 CHECK(status IN ('available','sold','active','expired','disabled'))
         );
-        CREATE INDEX IF NOT EXISTS idx_vouchers_created_at ON vouchers(created_at DESC);",
+        CREATE INDEX IF NOT EXISTS idx_vouchers_created_at ON vouchers(created_at DESC);
+        CREATE TABLE IF NOT EXISTS voucher_plans (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            plan_type TEXT NOT NULL CHECK(plan_type IN ('standard','vip','staff')),
+            duration_days INTEGER CHECK(duration_days IS NULL OR duration_days > 0),
+            download_limit_bytes INTEGER CHECK(download_limit_bytes IS NULL OR download_limit_bytes > 0),
+            upload_limit_bytes INTEGER CHECK(upload_limit_bytes IS NULL OR upload_limit_bytes > 0),
+            device_limit INTEGER NOT NULL CHECK(device_limit >= 1),
+            throttle_kbps INTEGER CHECK(throttle_kbps IS NULL OR throttle_kbps > 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_voucher_plans_type ON voucher_plans(plan_type);",
     )?;
     connection.execute(
         "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, datetime('now'))",
