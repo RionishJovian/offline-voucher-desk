@@ -44,7 +44,7 @@ pub fn initialize(path: &Path) -> Result<()> {
         CREATE INDEX IF NOT EXISTS idx_voucher_plans_type ON voucher_plans(plan_type);",
     )?;
     connection.execute(
-        "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, datetime('now'))",
+        "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, datetime('now'))",
         [],
     )?;
     Ok(())
