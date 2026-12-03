@@ -1,5 +1,5 @@
 mod db;
-mod plans;
+mod plans;\nmod sales;
 mod vouchers;
 
 #[tauri::command]
@@ -55,7 +55,19 @@ fn create_voucher_plan(
     plans::create_plan(&path, input).map_err(|e| e.to_string())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+
+#[tauri::command]
+fn create_sale(app: tauri::AppHandle, input: sales::CreateSaleInput) -> Result<sales::SaleSummary, String> {
+    let path = db::database_path(&app)?;
+    sales::create_sale(&path, input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_sales_overview(app: tauri::AppHandle) -> Result<sales::SalesOverview, String> {
+    let path = db::database_path(&app)?;
+    sales::sales_overview(&path).map_err(|e| e.to_string())
+}
+\n#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {

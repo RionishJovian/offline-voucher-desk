@@ -43,6 +43,20 @@ pub fn initialize(path: &Path) -> Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_vouchers_created_at ON vouchers(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(status);
+        CREATE TABLE IF NOT EXISTS sales (
+            id TEXT PRIMARY KEY,
+            sold_at TEXT NOT NULL,
+            total_amount INTEGER NOT NULL CHECK(total_amount >= 0),
+            payment_method TEXT NOT NULL CHECK(payment_method IN ('cash','mobile','other')),
+            note TEXT
+        );
+        CREATE TABLE IF NOT EXISTS sale_items (
+            id TEXT PRIMARY KEY,
+            sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE RESTRICT,
+            voucher_code TEXT NOT NULL UNIQUE REFERENCES vouchers(code) ON DELETE RESTRICT,
+            unit_price INTEGER NOT NULL CHECK(unit_price >= 0)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sales_sold_at ON sales(sold_at DESC);
         CREATE TABLE IF NOT EXISTS voucher_events (
             id TEXT PRIMARY KEY,
             voucher_code TEXT NOT NULL REFERENCES vouchers(code) ON DELETE RESTRICT,
