@@ -31,7 +31,11 @@ pub struct SalesOverview {
 pub fn create_sale(path: &Path, input: CreateSaleInput) -> rusqlite::Result<SaleSummary> {
     let mut codes: Vec<String> = input.voucher_codes.into_iter().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()).collect();
     codes.sort();
+    let original_count = codes.len();
     codes.dedup();
+    if codes.len() != original_count {
+        return Err(rusqlite::Error::InvalidParameterName("duplicate voucher code in sale".into()));
+    }
     if codes.is_empty() || codes.len() > 500 || input.unit_price < 0 || !matches!(input.payment_method.as_str(), "cash" | "mobile" | "other") {
         return Err(rusqlite::Error::InvalidParameterName("invalid sale details".into()));
     }

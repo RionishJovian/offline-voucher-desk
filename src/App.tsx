@@ -54,9 +54,10 @@ export default function App() {
   async function refresh() {
     if (!isTauri()) return;
     try {
-      const [rows, savedPlans] = await Promise.all([
+      const [rows, savedPlans, overview] = await Promise.all([
         invoke<Voucher[]>("list_vouchers", { status: statusFilter, search: search.trim() || null }),
-        invoke<VoucherPlan[]>("list_voucher_plans")
+        invoke<VoucherPlan[]>("list_voucher_plans"),
+        invoke<SalesOverview>("get_sales_overview")
       ]);
       setVouchers(rows);
       setPlans(savedPlans);
@@ -315,6 +316,24 @@ export default function App() {
                   <strong>{sale.totalAmount.toLocaleString()} MMK</strong>
                 </div>
               )}
+            </div>
+          </section>
+
+          <section className="panel sales-panel">
+            <div className="panel-heading"><div><div className="eyebrow">COUNTER OPERATIONS</div><h2>Record a sale</h2></div><span className="count-pill">Today · {sales.todayCount} sales</span></div>
+            <div className="sales-totals"><span>Today's revenue</span><strong>{sales.todayTotal.toLocaleString()} MMK</strong></div>
+            <form className="sale-form" onSubmit={recordSale}>
+              <label>Voucher codes<textarea value={saleCodes} onChange={e => setSaleCodes(e.target.value)} placeholder="Enter codes separated by spaces, commas or new lines" rows={3} required /></label>
+              <div className="sale-fields">
+                <label>Price per voucher (MMK)<input type="number" min="0" step="1" value={salePrice} onChange={e => setSalePrice(e.target.value)} required /></label>
+                <label>Payment method<select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}><option value="cash">Cash</option><option value="mobile">Mobile payment</option><option value="other">Other</option></select></label>
+              </div>
+              <button className="primary-button" disabled={saleBusy}>{saleBusy ? "Recording…" : "Record sale"}<span>↗</span></button>
+            </form>
+            {saleNotice && <p className="notice" role="status">{saleNotice}</p>}
+            <p className="helper">Only available vouchers can be sold. Each sale is saved locally and updates inventory to Sold in one database transaction. This does not activate a voucher on the router.</p>
+            <div className="recent-sales"><strong>Recent sales</strong>
+              {sales.recentSales.length === 0 ? <p className="empty-plans">No sales recorded yet.</p> : sales.recentSales.map(sale => <div className="sale-row" key={sale.saleId}><span>{sale.voucherCount} voucher(s) · {sale.paymentMethod}</span><strong>{sale.totalAmount.toLocaleString()} MMK</strong></div>)}
             </div>
           </section>
           <section className="panel plans-panel">
