@@ -333,7 +333,7 @@ export default function App() {
             </div>
           </section>
 
-          
+
           <section className="panel plans-panel">
             <div className="panel-heading">
               <div><div className="eyebrow">PRODUCT RULES</div><h2>Voucher plans</h2></div>
