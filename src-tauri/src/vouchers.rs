@@ -50,6 +50,7 @@ pub fn create_batch(
     }
 
     let mut connection = Connection::open(path)?;
+    connection.pragma_update(None, "foreign_keys", "ON")?;
     let transaction = connection.transaction()?;
     let batch_id = Uuid::new_v4().to_string();
     let created_at = Utc::now().to_rfc3339();
