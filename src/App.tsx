@@ -10,7 +10,7 @@ type Voucher = {
 };
 type BatchResult = { batchId: string; batchName: string; planId: string; count: number };
 type PlanType = "standard" | "vip" | "staff";
-type VoucherPlan = {
+type SalesOverview = { todayCount: number; todayTotal: number; recentSales: { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string }[] };\ntype VoucherPlan = {
   id: string; name: string; planType: PlanType; durationDays: number | null;
   downloadLimitBytes: number | null; uploadLimitBytes: number | null;
   deviceLimit: number; createdAt: string;
@@ -26,7 +26,7 @@ export default function App() {
   const [batchName, setBatchName] = useState("Walk-in customers");
   const [quantity, setQuantity] = useState(10);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
-  const [plans, setPlans] = useState<VoucherPlan[]>([]);
+  const [plans, setPlans] = useState<VoucherPlan[]>([]);\n  const [sales, setSales] = useState<SalesOverview>({ todayCount: 0, todayTotal: 0, recentSales: [] });\n  const [saleCodes, setSaleCodes] = useState("");\n  const [salePrice, setSalePrice] = useState("0");\n  const [paymentMethod, setPaymentMethod] = useState("cash");\n  const [saleBusy, setSaleBusy] = useState(false);\n  const [saleNotice, setSaleNotice] = useState("");
   const [selectedPlanId, setSelectedPlanId] = useState("");
   const [planName, setPlanName] = useState("Standard 2GB");
   const [planType, setPlanType] = useState<PlanType>("standard");
@@ -52,7 +52,7 @@ export default function App() {
         invoke<VoucherPlan[]>("list_voucher_plans")
       ]);
       setVouchers(rows);
-      setPlans(savedPlans);
+      setPlans(savedPlans);\n      setSales(overview);
       setSelectedPlanId(current => current || savedPlans[0]?.id || "");
     } catch (error) {
       setNotice(String(error));
@@ -138,6 +138,27 @@ export default function App() {
     } finally {
       setUpdatingCode("");
     }
+  }
+
+
+  async function recordSale(event: FormEvent) {
+    event.preventDefault();
+    if (!isTauri()) { setSaleNotice("Run the desktop app to record sales."); return; }
+    const codes = saleCodes.split(/[\\s,;]+/).map(code => code.trim()).filter(Boolean);
+    const price = Number(salePrice);
+    if (!codes.length || !Number.isSafeInteger(price) || price < 0) {
+      setSaleNotice("Enter voucher codes and a whole-number price in MMK."); return;
+    }
+    setSaleBusy(true); setSaleNotice("");
+    try {
+      const result = await invoke<{ voucherCount: number; totalAmount: number }>("create_sale", {
+        input: { voucherCodes: codes, unitPrice: price, paymentMethod, note: null }
+      });
+      setSaleCodes("");
+      setSaleNotice(`Recorded ${result.voucherCount} voucher(s). Total: ${result.totalAmount.toLocaleString()} MMK.`);
+      await refresh();
+    } catch (error) { setSaleNotice(String(error)); }
+    finally { setSaleBusy(false); }
   }
 
   function changePlanType(next: PlanType) {
@@ -251,6 +272,43 @@ export default function App() {
               <p className="helper">{my ? "အခြေအနေပြောင်းလဲမှုတိုင်းကို စက်တွင်းမှတ်တမ်းတွင် သိမ်းဆည်းသည်။" : "Manual status changes are recorded in the local audit history. This does not change router state."}</p>
             </section>
           </div>
+
+          <section className="panel sales-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">COUNTER OPERATIONS</div><h2>Record a sale</h2></div>
+              <span className="count-pill">Today · {sales.todayCount} sales</span>
+            </div>
+            <div className="sales-totals">
+              <span>Today's revenue</span><strong>{sales.todayTotal.toLocaleString()} MMK</strong>
+            </div>
+            <form className="sale-form" onSubmit={recordSale}>
+              <label>Voucher codes
+                <textarea value={saleCodes} onChange={e => setSaleCodes(e.target.value)} placeholder="Enter codes separated by spaces, commas or new lines" rows={3} required />
+              </label>
+              <div className="sale-fields">
+                <label>Price per voucher (MMK)
+                  <input type="number" min="0" step="1" value={salePrice} onChange={e => setSalePrice(e.target.value)} required />
+                </label>
+                <label>Payment method
+                  <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
+                    <option value="cash">Cash</option><option value="mobile">Mobile payment</option><option value="other">Other</option>
+                  </select>
+                </label>
+              </div>
+              <button className="primary-button" disabled={saleBusy}>{saleBusy ? "Recording…" : "Record sale"}<span>↗</span></button>
+            </form>
+            {saleNotice && <p className="notice" role="status">{saleNotice}</p>}
+            <p className="helper">Only available vouchers can be sold. Each sale is saved locally and updates inventory to Sold in one database transaction. This does not activate a voucher on the router.</p>
+            <div className="recent-sales">
+              <strong>Recent sales</strong>
+              {sales.recentSales.length === 0 ? <p className="empty-plans">No sales recorded yet.</p> : sales.recentSales.map(sale =>
+                <div className="sale-row" key={sale.saleId}>
+                  <span>{sale.voucherCount} voucher(s) · {sale.paymentMethod}</span>
+                  <strong>{sale.totalAmount.toLocaleString()} MMK</strong>
+                </div>
+              )}
+            </div>
+          </section>
           <section className="panel plans-panel">
             <div className="panel-heading">
               <div><div className="eyebrow">PRODUCT RULES</div><h2>Voucher plans</h2></div>
