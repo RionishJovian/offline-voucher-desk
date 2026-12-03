@@ -1,5 +1,5 @@
 # Legacy baseline status
 
-The original `MegaMagic-Offline-Vouchers.zip` has been audited and its SHA-256 is recorded in `SHA256SUMS.txt`.
+The original `MegaMagic-Offline-Vouchers.zip` was supplied and inspected locally. Its SHA-256 matches the committed manifest exactly, and the ZIP integrity test passed.
 
-**Repository upload pending:** the GitHub file-writing connector available for this session only accepts UTF-8 text for file uploads. It cannot upload the ZIP as a binary file through that action. The archive is preserved unchanged in the Milestone 0 package distributed in the ChatGPT conversation; do not treat this repository as containing the binary archive until it is added and its checksum is verified.
+**Repository binary upload pending:** the available GitHub file-writing connector accepts UTF-8 text, not binary uploads. The archive has not yet been committed to this repository. Do not treat the repository as containing the ZIP until the exact original binary is added and its checksum is verified again.
