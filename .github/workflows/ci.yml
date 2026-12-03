@@ -64,7 +64,7 @@ jobs:
           done
 
   frontend:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     name: Frontend production build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,7 +79,7 @@ jobs:
         run: npm run build
 
   rust:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     name: Rust formatting and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
