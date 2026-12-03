@@ -56,7 +56,6 @@ fn create_voucher_plan(
     plans::create_plan(&path, input).map_err(|e| e.to_string())
 }
 
-
 #[tauri::command]
 fn create_sale(
     app: tauri::AppHandle,

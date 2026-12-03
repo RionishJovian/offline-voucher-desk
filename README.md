@@ -1,26 +1,34 @@
 # Offline Voucher Desk
 
-Standalone, offline-first Windows desktop application for MikroTik HotSpot voucher operations.
+Standalone, offline-first Windows desktop application for MikroTik HotSpot voucher operations. This is a separate product from MegaMagic SaaS.
 
 ## Current milestone
-Milestone 1 foundation is under development on `feat/milestone-1-desktop-foundation`.
 
-### Implemented in this branch
-- Tauri 2 + React + TypeScript shell.
-- English/Burmese language toggle.
-- SQLite local database initialized by Rust.
-- Local batch generation of unique six-digit numeric vouchers using OS-backed random generation.
-- Recent voucher list and basic input validation.
-- Initial frontend build and Rust formatting CI workflow.
+Milestone 1 is under development in [PR #1](https://github.com/RionishJovian/offline-voucher-desk/pull/1). The branch is not merged or release-accepted.
 
-### Not yet implemented or validated
-- Windows installer build and Windows 10/11 acceptance.
-- RouterOS API-SSL connection, router writes, or hardware testing.
-- Voucher plans, VIP/Staff policy, sales, printing, backup/restore, and activation lifecycle.
-- Post-quota throttling and calendar expiry enforcement.
-- Fully bundled offline fonts (the current UI uses system font fallbacks; no external runtime service is required).
+### Implemented in the working branch
+
+- Tauri 2 + React + TypeScript + Rust application shell.
+- English and Burmese UI.
+- Local SQLite persistence.
+- Voucher plan creation and listing, with Standard, VIP, and Staff validation.
+- Plan-linked batches of unique six-digit numeric voucher codes.
+- Searchable/filterable local voucher inventory and manual local status changes with audit events.
+- Local sales recording: only available vouchers can be sold; sale, sale items, inventory status, and audit events are committed atomically.
+- Daily sales count/revenue and recent sales list.
+- Windows MSI and NSIS installer artifacts built successfully in GitHub Actions on Windows Server 2022 and 2025 runners.
+
+## Not yet accepted or implemented
+
+- Rust tests have not passed on the latest branch head because the formatting gate stopped before tests ran.
+- Windows 10/11 installation, launch, upgrade, and data-persistence acceptance on a real PC.
+- Receipt templates and A4/58 mm printing.
+- Encrypted backup/restore and tested legacy JSON import.
+- RouterOS API-SSL integration and physical MikroTik testing.
+- First-activation expiry, device/session enforcement, traffic accounting, disconnect/unblock, and post-quota throttling.
 
 ## Development
+
 Requires Node.js 22, Rust stable, and Tauri 2 system prerequisites.
 
 ```sh
@@ -30,4 +38,5 @@ npm run tauri dev
 ```
 
 ## Safety
-The router integration is intentionally absent. The local UI must never imply a router has been configured or that vouchers have been installed on a router.
+
+The current application is local-only. A local voucher status or sale is not proof of router state or router provisioning. Do not store router credentials in the frontend or silently downgrade API-SSL to plaintext. Router writes require preflight, explicit confirmation, durable operation journaling, and read-back verification.

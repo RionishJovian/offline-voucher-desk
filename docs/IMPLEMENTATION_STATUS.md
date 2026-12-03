@@ -3,40 +3,50 @@
 Last updated: 2026-12-04
 
 ## Working branch
+
 `feat/milestone-1-desktop-foundation`
 
-Pull request: [#1](https://github.com/RionishJovian/offline-voucher-desk/pull/1)
+Pull request: [#1](https://github.com/RionishJovian/offline-voucher-desk/pull/1) — open, Draft.
 
-## Implemented
+## Implemented in branch
+
 - Tauri 2 / React / TypeScript / Rust application shell.
 - Responsive English/Burmese UI.
 - Local SQLite database initialized in the application data directory.
-- Atomic batch generation of unique six-digit numeric voucher codes.
-- Recent voucher inventory query.
 - Voucher plan persistence and listing.
-- Plan validation rules:
-  - Standard: exactly one device.
-  - VIP and Staff: multiple devices and no byte quota.
-  - Optional duration, separate upload/download byte limits for Standard, and optional throttle field.
-- CI workflow for frontend build, Rust formatting, and Rust unit tests.
+- Plan validation: Standard is single-device with upload/download quotas; VIP and Staff are multi-device and byte-quota-free.
+- Plan-linked, atomic generation of unique six-digit numeric voucher codes.
+- Searchable/filterable inventory and manual local status changes with voucher audit events.
+- Local sales recording with duplicate-code rejection, available-stock validation, checked total calculation, and transactional inventory/audit updates.
+- Daily sales count/revenue and recent sales list.
 
 ## Verification
-- Frontend production build has passed in GitHub Actions.
-- Rust formatting passed on the earlier foundation before the plan module was added.
-- Rust test/build validation is being rerun after fixing the missing Tauri icon configuration and adding plan persistence. Do not treat it as passed until the latest run is green.
+
+Latest inspected run for head `a15e4d8d4e1cbf11e17022a3edce4def98e59592`: [Actions run 47196998075](https://github.com/RionishJovian/offline-voucher-desk/actions/runs/47196998075).
+
+- Frontend production build: passed.
+- Repository integrity and secret scan: passed.
+- Windows 2022 and Windows 2025 MSI/NSIS builds and artifact uploads: passed.
+- Rust formatting: failed because of one extra blank line in `src-tauri/src/lib.rs`; Rust tests were skipped. The formatting-only correction is in the current follow-up commit; a fresh validation is still required.
+
+## Next product milestones
+
+1. Receipt details and print layouts for A4 and 58 mm thermal printers.
+2. Daily/period sales reporting and export.
+3. Encrypted backup/restore and compatibility import for the legacy JSON format.
+4. RouterOS API-SSL integration only after offline workflows and security review are stable.
 
 ## Not implemented / not validated
-- Windows MSI/NSIS installer and Windows 10/11 acceptance.
+
+- First-activation calendar expiry, device/session binding, traffic accounting, router disconnect/unblock, and actual post-quota throttling.
 - RouterOS API-SSL transport or any live router write.
-- Voucher-to-plan assignment and voucher lifecycle enforcement.
-- First-activation calendar expiry, session/device binding, separate traffic accounting, disconnect/unblock.
-- Sales, printing, encrypted backup/restore, credential protection.
-- Post-quota throttling on actual RouterOS HotSpot.
 - Physical MikroTik compatibility.
+- Windows 10/11 install/launch acceptance on a user PC.
 
 ## Important constraints
-- The application is standalone and is not part of MegaMagic SaaS.
-- Local voucher operations must remain usable without internet.
-- No router write may occur without preflight, explicit confirmation, durable operation journal, and read-back verification.
-- Never fall back silently from API-SSL to plaintext API.
-- VIP/Staff quota-free multi-device behaviour is a product rule, not proof that RouterOS enforcement is implemented.
+
+- This is standalone software, not MegaMagic SaaS.
+- Local voucher status and sales records do not prove router state.
+- Local workflows must remain usable without internet or a router.
+- Never silently fall back from API-SSL to plaintext API.
+- Router writes require preflight, explicit owner confirmation, durable operation journal, and read-back verification.
