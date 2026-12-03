@@ -74,9 +74,15 @@ pub fn create_plan(path: &Path, input: CreatePlanInput) -> Result<VoucherPlan> {
          (id, name, plan_type, duration_days, download_limit_bytes, upload_limit_bytes, device_limit, throttle_kbps, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
-            id, name, input.plan_type, input.duration_days,
-            input.download_limit_bytes, input.upload_limit_bytes,
-            input.device_limit, input.throttle_kbps, created_at
+            id,
+            name,
+            input.plan_type,
+            input.duration_days,
+            input.download_limit_bytes,
+            input.upload_limit_bytes,
+            input.device_limit,
+            input.throttle_kbps,
+            created_at
         ],
     )?;
     Ok(VoucherPlan {
@@ -157,7 +163,10 @@ mod tests {
             throttle_kbps: None,
         };
         assert!(validate(&input).is_ok());
-        let invalid = CreatePlanInput { device_limit: 1, ..input };
+        let invalid = CreatePlanInput {
+            device_limit: 1,
+            ..input
+        };
         assert!(validate(&invalid).is_err());
     }
 }
