@@ -27,7 +27,10 @@ pub fn run() {
             db::initialize(&path).map_err(std::io::Error::other)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![list_recent_vouchers, create_voucher_batch])
+        .invoke_handler(tauri::generate_handler![
+            list_recent_vouchers,
+            create_voucher_batch
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");
 }
