@@ -1,33 +1,88 @@
-name: Desktop foundation CI
+name: Repository CI
 
-# Validate each branch commit once. Commit checks remain visible on its PR,
-# avoiding duplicate push and pull_request runs for the same change.
 on:
   push:
-    branches: [main, "feat/**"]
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
+# Keep only the newest validation for each PR or main branch.
 concurrency:
-  group: desktop-ci-${{ github.workflow }}-${{ github.ref }}
+  group: repository-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  frontend:
+  repository-integrity:
+    name: Repository integrity and secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v5
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace errors
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${BASE_SHA}" && "${BASE_SHA}" != "0000000000000000000000000000000000000000" ]]; then
+            git diff --check "${BASE_SHA}"...HEAD
+          else
+            git diff --check HEAD^ HEAD
+          fi
+
+      - name: Scan repository for secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify required project documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            README.md
+            SECURITY.md
+            docs/PRODUCT_SPEC.md
+            docs/ARCHITECTURE.md
+            docs/SECURITY_AND_ROUTER_API.md
+            tasks/MILESTONE_0.md
+            tasks/CODEX_IMPLEMENTATION_PROMPT.md
+            legacy-baseline/SHA256SUMS.txt
+          )
+          for file in "${required[@]}"; do
+            test -s "$file" || { echo "::error file=$file::Required file is missing or empty"; exit 1; }
+          done
+
+  frontend:
+    name: Frontend production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
-      - run: npm run build
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build frontend
+        run: npm run build
 
   rust:
+    name: Rust formatting and tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -45,5 +100,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
-      - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
