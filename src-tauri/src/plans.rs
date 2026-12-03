@@ -5,6 +5,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VoucherPlan {
     pub id: String,
     pub name: String,
