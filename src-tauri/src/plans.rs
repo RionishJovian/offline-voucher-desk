@@ -10,8 +10,8 @@ pub struct VoucherPlan {
     pub name: String,
     pub plan_type: String,
     pub duration_days: Option<i64>,
-    pub download_limit_bytes: Option<u64>,
-    pub upload_limit_bytes: Option<u64>,
+    pub download_limit_bytes: Option<i64>,
+    pub upload_limit_bytes: Option<i64>,
     pub device_limit: i64,
     pub throttle_kbps: Option<i64>,
     pub created_at: String,
@@ -22,11 +22,11 @@ pub struct VoucherPlan {
 pub struct CreatePlanInput {
     pub name: String,
     pub plan_type: String,
-    pub duration_days: Option<u32>,
-    pub download_limit_bytes: Option<u64>,
-    pub upload_limit_bytes: Option<u64>,
-    pub device_limit: u16,
-    pub throttle_kbps: Option<u32>,
+    pub duration_days: Option<i64>,
+    pub download_limit_bytes: Option<i64>,
+    pub upload_limit_bytes: Option<i64>,
+    pub device_limit: i64,
+    pub throttle_kbps: Option<i64>,
 }
 
 fn validate(input: &CreatePlanInput) -> std::result::Result<(), String> {
@@ -63,7 +63,8 @@ fn validate(input: &CreatePlanInput) -> std::result::Result<(), String> {
 }
 
 pub fn create_plan(path: &Path, input: CreatePlanInput) -> Result<VoucherPlan> {
-    validate(&input).map_err(|_| rusqlite::Error::InvalidParameterName("invalid voucher plan".into()))?;
+    validate(&input)
+        .map_err(|_| rusqlite::Error::InvalidParameterName("invalid voucher plan".into()))?;
     let id = Uuid::new_v4().to_string();
     let created_at = Utc::now().to_rfc3339();
     let name = input.name.trim().to_owned();
@@ -79,7 +80,9 @@ pub fn create_plan(path: &Path, input: CreatePlanInput) -> Result<VoucherPlan> {
         ],
     )?;
     Ok(VoucherPlan {
-        id, name, plan_type: input.plan_type,
+        id,
+        name,
+        plan_type: input.plan_type,
         duration_days: input.duration_days,
         download_limit_bytes: input.download_limit_bytes,
         upload_limit_bytes: input.upload_limit_bytes,
@@ -93,7 +96,7 @@ pub fn list_plans(path: &Path) -> Result<Vec<VoucherPlan>> {
     let connection = Connection::open(path)?;
     let mut statement = connection.prepare(
         "SELECT id, name, plan_type, duration_days, download_limit_bytes, upload_limit_bytes, device_limit, throttle_kbps, created_at
-         FROM voucher_plans ORDER BY created_at DESC"
+         FROM voucher_plans ORDER BY created_at DESC",
     )?;
     let rows = statement.query_map([], |row| {
         Ok(VoucherPlan {
@@ -124,11 +127,19 @@ mod tests {
     fn standard_plan_is_single_device_and_persists() {
         let path = db_path();
         crate::db::initialize(&path).unwrap();
-        let created = create_plan(&path, CreatePlanInput {
-            name: "Standard 2GB".into(), plan_type: "standard".into(),
-            duration_days: Some(7), download_limit_bytes: Some(2_000_000_000),
-            upload_limit_bytes: Some(2_000_000_000), device_limit: 1, throttle_kbps: None,
-        }).unwrap();
+        let created = create_plan(
+            &path,
+            CreatePlanInput {
+                name: "Standard 2GB".into(),
+                plan_type: "standard".into(),
+                duration_days: Some(7),
+                download_limit_bytes: Some(2_000_000_000),
+                upload_limit_bytes: Some(2_000_000_000),
+                device_limit: 1,
+                throttle_kbps: None,
+            },
+        )
+        .unwrap();
         assert_eq!(created.device_limit, 1);
         assert_eq!(list_plans(&path).unwrap().len(), 1);
         let _ = std::fs::remove_file(path);
@@ -137,9 +148,13 @@ mod tests {
     #[test]
     fn vip_staff_must_be_multi_device_and_quota_free() {
         let input = CreatePlanInput {
-            name: "VIP".into(), plan_type: "vip".into(), duration_days: None,
-            download_limit_bytes: None, upload_limit_bytes: None,
-            device_limit: 3, throttle_kbps: None,
+            name: "VIP".into(),
+            plan_type: "vip".into(),
+            duration_days: None,
+            download_limit_bytes: None,
+            upload_limit_bytes: None,
+            device_limit: 3,
+            throttle_kbps: None,
         };
         assert!(validate(&input).is_ok());
         let invalid = CreatePlanInput { device_limit: 1, ..input };
