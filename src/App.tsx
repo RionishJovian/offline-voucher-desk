@@ -11,6 +11,8 @@ type Voucher = {
 type BatchResult = { batchId: string; batchName: string; planId: string; count: number };
 type PlanType = "standard" | "vip" | "staff";
 type SaleReceipt = { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string; note: string | null; items: { voucherCode: string; unitPrice: number; batchName: string; planName: string | null }[] };
+type SalesReport = { startDate: string; endDate: string; salesCount: number; voucherCount: number; revenue: number; daily: { period: string; salesCount: number; voucherCount: number; revenue: number }[]; payments: { paymentMethod: string; salesCount: number; revenue: number }[] };
+function localDateInput() { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 type SalesOverview = { todayCount: number; todayTotal: number; recentSales: { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string }[] };
 type VoucherPlan = {
   id: string; name: string; planType: PlanType; durationDays: number | null;
@@ -32,6 +34,11 @@ export default function App() {
   const [sales, setSales] = useState<SalesOverview>({ todayCount: 0, todayTotal: 0, recentSales: [] });
   const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
   const [receiptFormat, setReceiptFormat] = useState<"a4" | "thermal">("a4");
+  const [reportStart, setReportStart] = useState(localDateInput());
+  const [reportEnd, setReportEnd] = useState(localDateInput());
+  const [report, setReport] = useState<SalesReport | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportNotice, setReportNotice] = useState("");
   const [saleCodes, setSaleCodes] = useState("");
   const [salePrice, setSalePrice] = useState("0");
   const [paymentMethod, setPaymentMethod] = useState("cash");
@@ -173,6 +180,38 @@ export default function App() {
     finally { setSaleBusy(false); }
   }
 
+
+
+  async function loadSalesReport() {
+    if (!isTauri()) { setReportNotice("Run the desktop app to view saved sales reports."); return; }
+    setReportBusy(true); setReportNotice("");
+    try {
+      const result = await invoke<SalesReport>("get_sales_report", { startDate: reportStart, endDate: reportEnd });
+      setReport(result);
+    } catch (error) { setReportNotice(String(error)); }
+    finally { setReportBusy(false); }
+  }
+
+  function exportSalesReport() {
+    if (!report) return;
+    const rows = [
+      ["Date", "Sales", "Vouchers", "Revenue (MMK)"],
+      ...report.daily.map(row => [row.period, String(row.salesCount), String(row.voucherCount), String(row.revenue)]),
+      [],
+      ["Payment method", "Sales", "Revenue (MMK)"],
+      ...report.payments.map(row => [row.paymentMethod, String(row.salesCount), String(row.revenue)])
+    ];
+    const csv = rows.map(row => row.map(value => {
+      const safe = String(value ?? "");
+      return '"' + safe.replace(/"/g, '""') + '"';
+    }).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `sales-report-${report.startDate}-to-${report.endDate}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function openReceipt(saleId: string) {
     try {
@@ -333,6 +372,40 @@ export default function App() {
             </div>
           </section>
 
+
+
+          <section className="panel report-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">BUSINESS OVERVIEW</div><h2>Sales reports</h2></div>
+              <span className="count-pill">Up to 367 days</span>
+            </div>
+            <div className="report-filters">
+              <label>From <input type="date" value={reportStart} max={reportEnd} onChange={e => setReportStart(e.target.value)} /></label>
+              <label>To <input type="date" value={reportEnd} min={reportStart} onChange={e => setReportEnd(e.target.value)} /></label>
+              <button type="button" className="primary-button" disabled={reportBusy} onClick={() => void loadSalesReport()}>{reportBusy ? "Loading…" : "Generate report"}</button>
+            </div>
+            {reportNotice && <p className="notice" role="status">{reportNotice}</p>}
+            {report && <>
+              <div className="report-summary">
+                <article><span>Revenue</span><strong>{report.revenue.toLocaleString()} MMK</strong></article>
+                <article><span>Sales</span><strong>{report.salesCount.toLocaleString()}</strong></article>
+                <article><span>Vouchers sold</span><strong>{report.voucherCount.toLocaleString()}</strong></article>
+              </div>
+              <div className="report-columns">
+                <div><strong>Daily performance</strong>
+                  {report.daily.length === 0 ? <p className="empty-plans">No sales in this period.</p> : <div className="report-table">
+                    <div className="report-head"><span>Date</span><span>Sales</span><span>Vouchers</span><span>Revenue</span></div>
+                    {report.daily.map(row => <div className="report-row" key={row.period}><span>{row.period}</span><span>{row.salesCount}</span><span>{row.voucherCount}</span><strong>{row.revenue.toLocaleString()}</strong></div>)}
+                  </div>}
+                </div>
+                <div><strong>Payment methods</strong>
+                  {report.payments.length === 0 ? <p className="empty-plans">No payment data.</p> : report.payments.map(row => <div className="payment-row" key={row.paymentMethod}><span>{row.paymentMethod.toUpperCase()} · {row.salesCount} sales</span><strong>{row.revenue.toLocaleString()} MMK</strong></div>)}
+                </div>
+              </div>
+              <button type="button" className="secondary-button" onClick={exportSalesReport}>Export CSV</button>
+            </>}
+            <p className="helper">Reports use locally recorded sales and the computer's local calendar date. They do not represent router traffic or online payments.</p>
+          </section>
 
           <section className="panel plans-panel">
             <div className="panel-heading">

@@ -73,6 +73,16 @@ fn get_sales_overview(app: tauri::AppHandle) -> Result<sales::SalesOverview, Str
 
 
 #[tauri::command]
+fn get_sales_report(
+    app: tauri::AppHandle,
+    start_date: String,
+    end_date: String,
+) -> Result<sales::SalesReport, String> {
+    let path = db::database_path(&app)?;
+    sales::sales_report(&path, start_date, end_date)
+}
+
+#[tauri::command]
 fn get_sale_receipt(
     app: tauri::AppHandle,
     sale_id: String,
@@ -98,6 +108,7 @@ pub fn run() {
             create_voucher_plan,
             create_sale,
             get_sales_overview,
+            get_sales_report,
             get_sale_receipt
         ])
         .run(tauri::generate_context!())
