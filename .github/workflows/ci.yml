@@ -31,7 +31,16 @@ jobs:
           fetch-depth: 0
 
       - name: Check whitespace errors
-        run: git diff --check ${{ github.event.before || 'HEAD^' }} HEAD || git diff --check
+        env:
+          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${BASE_SHA}" && "${BASE_SHA}" != "0000000000000000000000000000000000000000" ]]; then
+            git diff --check "${BASE_SHA}"...HEAD
+          else
+            git diff --check HEAD^ HEAD
+          fi
 
       - name: Scan repository for secrets
         uses: gitleaks/gitleaks-action@v3
