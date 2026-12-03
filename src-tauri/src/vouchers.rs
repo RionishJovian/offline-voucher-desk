@@ -29,9 +29,11 @@ fn unique_code(transaction: &Transaction<'_>) -> rusqlite::Result<String> {
     for _ in 0..100 {
         let code = format!("{:06}", OsRng.gen_range(0..1_000_000_u32));
         let exists: Option<String> = transaction
-            .query_row("SELECT code FROM vouchers WHERE code = ?1", [&code], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT code FROM vouchers WHERE code = ?1",
+                [&code],
+                |row| row.get(0),
+            )
             .optional()?;
         if exists.is_none() {
             return Ok(code);
@@ -47,10 +49,7 @@ pub fn create_batch(
     quantity: u16,
 ) -> rusqlite::Result<BatchResult> {
     let batch_name = batch_name.trim().to_owned();
-    if batch_name.is_empty()
-        || batch_name.chars().count() > 80
-        || !(1..=500).contains(&quantity)
-    {
+    if batch_name.is_empty() || batch_name.chars().count() > 80 || !(1..=500).contains(&quantity) {
         return Err(rusqlite::Error::InvalidParameterName(
             "invalid batch name or quantity".into(),
         ));

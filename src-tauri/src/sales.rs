@@ -57,12 +57,9 @@ pub fn create_sale(path: &Path, input: CreateSaleInput) -> rusqlite::Result<Sale
         ));
     }
 
-    let total = input
-        .unit_price
-        .checked_mul(codes.len() as i64)
-        .ok_or(rusqlite::Error::InvalidParameterName(
-            "sale total overflow".into(),
-        ))?;
+    let total = input.unit_price.checked_mul(codes.len() as i64).ok_or(
+        rusqlite::Error::InvalidParameterName("sale total overflow".into()),
+    )?;
 
     let mut connection = Connection::open(path)?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
@@ -86,25 +83,14 @@ pub fn create_sale(path: &Path, input: CreateSaleInput) -> rusqlite::Result<Sale
     transaction.execute(
         "INSERT INTO sales(id, sold_at, total_amount, payment_method, note)
          VALUES(?1, ?2, ?3, ?4, ?5)",
-        params![
-            sale_id,
-            sold_at,
-            total,
-            input.payment_method,
-            input.note
-        ],
+        params![sale_id, sold_at, total, input.payment_method, input.note],
     )?;
 
     for code in &codes {
         transaction.execute(
             "INSERT INTO sale_items(id, sale_id, voucher_code, unit_price)
              VALUES(?1, ?2, ?3, ?4)",
-            params![
-                Uuid::new_v4().to_string(),
-                sale_id,
-                code,
-                input.unit_price
-            ],
+            params![Uuid::new_v4().to_string(), sale_id, code, input.unit_price],
         )?;
         transaction.execute(
             "UPDATE vouchers SET status = 'sold'
@@ -197,7 +183,11 @@ mod tests {
         let batch = create_batch(&path, "Sale stock".into(), plan.id, 3).unwrap();
         (
             path,
-            batch.vouchers.into_iter().map(|voucher| voucher.code).collect(),
+            batch
+                .vouchers
+                .into_iter()
+                .map(|voucher| voucher.code)
+                .collect(),
         )
     }
 
