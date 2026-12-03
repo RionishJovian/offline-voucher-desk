@@ -64,7 +64,7 @@ jobs:
           done
 
   frontend:
-    if: hashFiles('package.json') != ''
+    if: github.event_name == 'pull_request'
     name: Frontend production build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,7 +79,7 @@ jobs:
         run: npm run build
 
   rust:
-    if: hashFiles('src-tauri/Cargo.toml') != ''
+    if: github.event_name == 'pull_request'
     name: Rust formatting and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
