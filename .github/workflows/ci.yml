@@ -4,16 +4,14 @@ on:
   push:
     branches:
       - main
-      - "feat/**"
-      - "fix/**"
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
-# New commits supersede older runs on the same branch/PR.
+# Keep only the newest validation for each PR or main branch.
 concurrency:
-  group: repository-ci-${{ github.ref }}
+  group: repository-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -65,12 +63,44 @@ jobs:
             test -s "$file" || { echo "::error file=$file::Required file is missing or empty"; exit 1; }
           done
 
-      - name: Report application build status
-        shell: bash
+  frontend:
+    name: Frontend production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build frontend
+        run: npm run build
+
+  rust:
+    name: Rust formatting and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('src-tauri/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - name: Install Tauri Linux prerequisites
         run: |
-          if [[ -f package.json && -f src-tauri/Cargo.toml ]]; then
-            echo "Tauri application scaffold detected. Enable frontend, Rust, and Windows build jobs in the next CI stage."
-          else
-            echo "Planning/baseline stage: Tauri application scaffold is not present yet."
-            echo "No speculative npm, Cargo, apt, or Windows build jobs were started."
-          fi
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
