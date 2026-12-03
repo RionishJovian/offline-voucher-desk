@@ -24,6 +24,7 @@
   },
   "bundle": {
     "active": true,
+    "icon": [],
     "targets": ["nsis", "msi"],
     "category": "Utility",
     "shortDescription": "Offline MikroTik HotSpot voucher management"
