@@ -16,6 +16,18 @@ pub fn initialize(path: &Path) -> Result<()> {
             version INTEGER PRIMARY KEY,
             applied_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS voucher_plans (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            plan_type TEXT NOT NULL CHECK(plan_type IN ('standard','vip','staff')),
+            duration_days INTEGER CHECK(duration_days IS NULL OR duration_days > 0),
+            download_limit_bytes INTEGER CHECK(download_limit_bytes IS NULL OR download_limit_bytes > 0),
+            upload_limit_bytes INTEGER CHECK(upload_limit_bytes IS NULL OR upload_limit_bytes > 0),
+            device_limit INTEGER NOT NULL CHECK(device_limit >= 1),
+            throttle_kbps INTEGER CHECK(throttle_kbps IS NULL OR throttle_kbps > 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_voucher_plans_type ON voucher_plans(plan_type);
         CREATE TABLE IF NOT EXISTS voucher_batches (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
@@ -30,39 +42,35 @@ pub fn initialize(path: &Path) -> Result<()> {
                 CHECK(status IN ('available','sold','active','expired','disabled'))
         );
         CREATE INDEX IF NOT EXISTS idx_vouchers_created_at ON vouchers(created_at DESC);
-        CREATE TABLE IF NOT EXISTS voucher_plans (
+        CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(status);
+        CREATE TABLE IF NOT EXISTS voucher_events (
             id TEXT PRIMARY KEY,
-            name TEXT NOT NULL UNIQUE,
-            plan_type TEXT NOT NULL CHECK(plan_type IN ('standard','vip','staff')),
-            duration_days INTEGER CHECK(duration_days IS NULL OR duration_days > 0),
-            download_limit_bytes INTEGER CHECK(download_limit_bytes IS NULL OR download_limit_bytes > 0),
-            upload_limit_bytes INTEGER CHECK(upload_limit_bytes IS NULL OR upload_limit_bytes > 0),
-            device_limit INTEGER NOT NULL CHECK(device_limit >= 1),
-            throttle_kbps INTEGER CHECK(throttle_kbps IS NULL OR throttle_kbps > 0),
+            voucher_code TEXT NOT NULL REFERENCES vouchers(code) ON DELETE RESTRICT,
+            previous_status TEXT,
+            new_status TEXT NOT NULL,
+            note TEXT,
             created_at TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_voucher_plans_type ON voucher_plans(plan_type);",
+        );",
     )?;
+
+    let has_plan_id: bool = {
+        let mut statement = connection.prepare("PRAGMA table_info(voucher_batches)")?;
+        let columns = statement.query_map([], |row| row.get::<_, String>(1))?;
+        columns.collect::<Result<Vec<_>>>()?.iter().any(|name| name == "plan_id")
+    };
+    if !has_plan_id {
+        connection.execute(
+            "ALTER TABLE voucher_batches ADD COLUMN plan_id TEXT REFERENCES voucher_plans(id) ON DELETE RESTRICT",
+            [],
+        )?;
+    }
     connection.execute(
-        "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, datetime('now'))",
+        "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(3, datetime('now'))",
         [],
     )?;
     Ok(())
 }
 
 pub fn list_recent_vouchers(path: &Path) -> Result<Vec<crate::vouchers::VoucherRow>> {
-    let connection = Connection::open(path)?;
-    let mut statement = connection.prepare(
-        "SELECT v.code, b.name, v.created_at
-         FROM vouchers v JOIN voucher_batches b ON b.id = v.batch_id
-         ORDER BY v.created_at DESC LIMIT 30",
-    )?;
-    let rows = statement.query_map([], |row| {
-        Ok(crate::vouchers::VoucherRow {
-            code: row.get(0)?,
-            batch_name: row.get(1)?,
-            created_at: row.get(2)?,
-        })
-    })?;
-    rows.collect()
+    crate::vouchers::list_vouchers(path, None, None, 30)
 }

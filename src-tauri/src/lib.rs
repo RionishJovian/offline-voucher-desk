@@ -9,13 +9,35 @@ fn list_recent_vouchers(app: tauri::AppHandle) -> Result<Vec<vouchers::VoucherRo
 }
 
 #[tauri::command]
+fn list_vouchers(
+    app: tauri::AppHandle,
+    status: Option<String>,
+    search: Option<String>,
+) -> Result<Vec<vouchers::VoucherRow>, String> {
+    let path = db::database_path(&app)?;
+    vouchers::list_vouchers(&path, status, search, 5000).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_voucher_status(
+    app: tauri::AppHandle,
+    code: String,
+    status: String,
+    note: Option<String>,
+) -> Result<(), String> {
+    let path = db::database_path(&app)?;
+    vouchers::set_status(&path, code, status, note).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn create_voucher_batch(
     app: tauri::AppHandle,
     batch_name: String,
+    plan_id: String,
     quantity: u16,
 ) -> Result<vouchers::BatchResult, String> {
     let path = db::database_path(&app)?;
-    vouchers::create_batch(&path, batch_name, quantity).map_err(|e| e.to_string())
+    vouchers::create_batch(&path, batch_name, plan_id, quantity).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -43,6 +65,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_recent_vouchers,
+            list_vouchers,
+            set_voucher_status,
             create_voucher_batch,
             list_voucher_plans,
             create_voucher_plan
