@@ -1,27 +1,33 @@
 # Offline Voucher Desk
 
-Standalone Windows desktop application for offline MikroTik HotSpot voucher operations.
+Standalone, offline-first Windows desktop application for MikroTik HotSpot voucher operations.
 
-## Product decisions
-- Windows 10/11 target; English and Burmese UI.
-- Tauri 2 + React + TypeScript frontend; Rust backend; SQLite persistence.
-- Direct RouterOS API over TLS is the intended router integration.
-- No SaaS/cloud dependency at runtime.
-- Local voucher creation, inventory, sales, printing, and backup must work without a router or internet.
+## Current milestone
+Milestone 1 foundation is under development on `feat/milestone-1-desktop-foundation`.
 
-## Repository status
-This is the Milestone 0 planning and preservation package. It is not yet an initialized Tauri application and does not claim to contain a working RouterOS client.
+### Implemented in this branch
+- Tauri 2 + React + TypeScript shell.
+- English/Burmese language toggle.
+- SQLite local database initialized by Rust.
+- Local batch generation of unique six-digit numeric vouchers using OS-backed random generation.
+- Recent voucher list and basic input validation.
+- Initial frontend build and Rust formatting CI workflow.
 
-## Start here
-1. Read `docs/PRODUCT_SPEC.md`.
-2. Read `docs/ARCHITECTURE.md` and `docs/SECURITY_AND_ROUTER_API.md`.
-3. Follow `tasks/MILESTONE_0.md`.
-4. Use `tasks/CODEX_IMPLEMENTATION_PROMPT.md` to start cloud implementation.
-5. Keep `legacy-baseline/MegaMagic-Offline-Vouchers.zip` immutable.
+### Not yet implemented or validated
+- Windows installer build and Windows 10/11 acceptance.
+- RouterOS API-SSL connection, router writes, or hardware testing.
+- Voucher plans, VIP/Staff policy, sales, printing, backup/restore, and activation lifecycle.
+- Post-quota throttling and calendar expiry enforcement.
+- Fully bundled offline fonts (the current UI uses system font fallbacks; no external runtime service is required).
 
-## Non-negotiable engineering rules
-- Never treat local status as proof of router state.
-- Never silently downgrade API-SSL to plaintext API.
-- Treat interrupted router writes as `unknown` until reconciled.
-- Do not claim activation expiry or post-quota throttling until proven on real RouterOS hardware.
-- Do not commit credentials, voucher secrets, database files, or production backups.
+## Development
+Requires Node.js 22, Rust stable, and Tauri 2 system prerequisites.
+
+```sh
+npm install
+npm run build
+npm run tauri dev
+```
+
+## Safety
+The router integration is intentionally absent. The local UI must never imply a router has been configured or that vouchers have been installed on a router.
