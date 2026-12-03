@@ -78,6 +78,53 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+  windows-build:
+    name: Windows desktop build and installer artifacts
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\\.cargo\\registry
+            ~\\.cargo\\git
+            src-tauri\\target
+          key: ${{ runner.os }}-${{ matrix.os }}-cargo-${{ hashFiles('src-tauri/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.os }}-cargo-
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Windows desktop app and installers
+        run: npm run tauri build
+      - name: Verify installer outputs
+        shell: pwsh
+        run: |
+          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
+          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          if (-not $nsis) { throw "NSIS installer was not generated." }
+          if (-not $msi) { throw "MSI installer was not generated." }
+          Write-Host "NSIS: $($nsis.FullName)"
+          Write-Host "MSI: $($msi.FullName)"
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-voucher-desk-installers-${{ matrix.os }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 7
+
   rust:
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     name: Rust formatting and tests
