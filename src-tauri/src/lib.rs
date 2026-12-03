@@ -58,7 +58,10 @@ fn create_voucher_plan(
 
 
 #[tauri::command]
-fn create_sale(\n    app: tauri::AppHandle,\n    input: sales::CreateSaleInput,\n) -> Result<sales::SaleSummary, String> {
+fn create_sale(
+    app: tauri::AppHandle,
+    input: sales::CreateSaleInput,
+) -> Result<sales::SaleSummary, String> {
     let path = db::database_path(&app)?;
     sales::create_sale(&path, input).map_err(|e| e.to_string())
 }
