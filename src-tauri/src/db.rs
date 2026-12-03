@@ -28,7 +28,7 @@ pub fn initialize(path: &Path) -> Result<()> {
             status TEXT NOT NULL DEFAULT 'available'
                 CHECK(status IN ('available','sold','active','expired','disabled'))
         );
-        CREATE INDEX IF NOT EXISTS idx_vouchers_created_at ON vouchers(created_at DESC);"
+        CREATE INDEX IF NOT EXISTS idx_vouchers_created_at ON vouchers(created_at DESC);",
     )?;
     connection.execute(
         "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, datetime('now'))",
@@ -42,7 +42,7 @@ pub fn list_recent_vouchers(path: &Path) -> Result<Vec<crate::vouchers::VoucherR
     let mut statement = connection.prepare(
         "SELECT v.code, b.name, v.created_at
          FROM vouchers v JOIN voucher_batches b ON b.id = v.batch_id
-         ORDER BY v.created_at DESC LIMIT 30"
+         ORDER BY v.created_at DESC LIMIT 30",
     )?;
     let rows = statement.query_map([], |row| {
         Ok(crate::vouchers::VoucherRow {
