@@ -153,7 +153,7 @@ export default function App() {
   async function recordSale(event: FormEvent) {
     event.preventDefault();
     if (!isTauri()) { setSaleNotice("Run the desktop app to record sales."); return; }
-    const codes = saleCodes.split(/[\\s,;]+/).map(code => code.trim()).filter(Boolean);
+    const codes = saleCodes.split(/[\s,;]+/).map(code => code.trim()).filter(Boolean);
     const price = Number(salePrice);
     if (!codes.length || !Number.isSafeInteger(price) || price < 0) {
       setSaleNotice("Enter voucher codes and a whole-number price in MMK."); return;
