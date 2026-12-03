@@ -1,0 +1,67 @@
+name: Repository CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# New commits supersede older runs on the same branch/PR.
+concurrency:
+  group: repository-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  repository-integrity:
+    name: Repository integrity and secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace errors
+        run: git diff --check ${{ github.event.before || 'HEAD^' }} HEAD || git diff --check
+
+      - name: Scan repository for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify required project documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            README.md
+            SECURITY.md
+            docs/PRODUCT_SPEC.md
+            docs/ARCHITECTURE.md
+            docs/SECURITY_AND_ROUTER_API.md
+            tasks/MILESTONE_0.md
+            tasks/CODEX_IMPLEMENTATION_PROMPT.md
+            legacy-baseline/SHA256SUMS.txt
+          )
+          for file in "${required[@]}"; do
+            test -s "$file" || { echo "::error file=$file::Required file is missing or empty"; exit 1; }
+          done
+
+      - name: Report application build status
+        shell: bash
+        run: |
+          if [[ -f package.json && -f src-tauri/Cargo.toml ]]; then
+            echo "Tauri application scaffold detected. Enable frontend, Rust, and Windows build jobs in the next CI stage."
+          else
+            echo "Planning/baseline stage: Tauri application scaffold is not present yet."
+            echo "No speculative npm, Cargo, apt, or Windows build jobs were started."
+          fi
