@@ -1,8 +1,8 @@
 # Legacy baseline archive status
 
-**Status: received and verified locally; repository binary upload still pending.**
+**Status: verified in repository.**
 
-The original archive was supplied in this conversation and inspected without modifying its bytes.
+The original archive is committed unchanged at the repository root: `MegaMagic-Offline-Vouchers.zip`.
 
 Expected SHA-256 from `SHA256SUMS.txt`:
 
@@ -10,12 +10,12 @@ Expected SHA-256 from `SHA256SUMS.txt`:
 8f7ea3ce3ba1b452df7f9944d6bab6e4c5052a54bc796e7941bf996d798444ef  MegaMagic-Offline-Vouchers.zip
 ```
 
-Actual SHA-256: identical.
+Verification:
+- Original archive SHA-256: identical.
+- Original size: 73,962 bytes.
+- Repository Git blob SHA-1: `a9434be92c8f6c7ae9105efa842475deb6349aaa`.
+- Repository copy's Git blob SHA-1: identical to the original file's locally computed Git blob SHA-1.
+- ZIP integrity test on the original: passed; 7 entries including directory entries.
+- No repackaging or byte changes were made.
 
-- Archive size: 73,962 bytes.
-- ZIP integrity test: passed; no corrupt member found.
-- Entries: 7 (including directory entries).
-- The archive has not been rewritten or repackaged.
-- The original binary is **not yet committed to this repository**. The available GitHub file-writing connector accepts UTF-8 text, not binary uploads.
-
-Do not create a replacement archive or change the expected checksum. Milestone 0 remains incomplete until this exact binary is committed unchanged and verified from the repository.
+The archive is at the repository root rather than inside this directory. This is a path-layout difference only; the exact binary is preserved. Do not replace, regenerate, or repackage it.

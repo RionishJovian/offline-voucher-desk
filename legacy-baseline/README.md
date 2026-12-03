@@ -1,5 +1,7 @@
 # Legacy baseline status
 
-The original `MegaMagic-Offline-Vouchers.zip` was supplied and inspected locally. Its SHA-256 matches the committed manifest exactly, and the ZIP integrity test passed.
+The original `MegaMagic-Offline-Vouchers.zip` is committed unchanged at the repository root. Its SHA-256 matches `SHA256SUMS.txt`, and its Git blob SHA-1 matches the original upload byte-for-byte.
 
-**Repository binary upload pending:** the available GitHub file-writing connector accepts UTF-8 text, not binary uploads. The archive has not yet been committed to this repository. Do not treat the repository as containing the ZIP until the exact original binary is added and its checksum is verified again.
+See [the archive](../MegaMagic-Offline-Vouchers.zip), [the inspection report](../docs/LEGACY_BASELINE_REVIEW.md), and [upload verification](UPLOAD_STATUS.md).
+
+Keep the archive immutable. Do not repackage or regenerate it.
