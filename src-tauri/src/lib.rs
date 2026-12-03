@@ -71,6 +71,16 @@ fn get_sales_overview(app: tauri::AppHandle) -> Result<sales::SalesOverview, Str
     sales::sales_overview(&path).map_err(|e| e.to_string())
 }
 
+
+#[tauri::command]
+fn get_sale_receipt(
+    app: tauri::AppHandle,
+    sale_id: String,
+) -> Result<sales::SaleReceipt, String> {
+    let path = db::database_path(&app)?;
+    sales::get_sale_receipt(&path, sale_id).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -87,7 +97,8 @@ pub fn run() {
             list_voucher_plans,
             create_voucher_plan,
             create_sale,
-            get_sales_overview
+            get_sales_overview,
+            get_sale_receipt
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");

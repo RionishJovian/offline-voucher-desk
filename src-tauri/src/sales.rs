@@ -155,6 +155,64 @@ pub fn sales_overview(path: &Path) -> rusqlite::Result<SalesOverview> {
     })
 }
 
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReceiptItem {
+    pub voucher_code: String,
+    pub unit_price: i64,
+    pub batch_name: String,
+    pub plan_name: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaleReceipt {
+    pub sale_id: String,
+    pub sold_at: String,
+    pub voucher_count: i64,
+    pub total_amount: i64,
+    pub payment_method: String,
+    pub note: Option<String>,
+    pub items: Vec<ReceiptItem>,
+}
+
+pub fn get_sale_receipt(path: &Path, sale_id: String) -> rusqlite::Result<SaleReceipt> {
+    let connection = Connection::open(path)?;
+    let (sold_at, total_amount, payment_method, note, voucher_count) = connection.query_row(
+        "SELECT s.sold_at, s.total_amount, s.payment_method, s.note, COUNT(i.id)
+         FROM sales s JOIN sale_items i ON i.sale_id = s.id
+         WHERE s.id = ?1 GROUP BY s.id",
+        [&sale_id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+    )?;
+    let mut statement = connection.prepare(
+        "SELECT i.voucher_code, i.unit_price, b.name, p.name
+         FROM sale_items i
+         JOIN vouchers v ON v.code = i.voucher_code
+         JOIN voucher_batches b ON b.id = v.batch_id
+         LEFT JOIN voucher_plans p ON p.id = b.plan_id
+         WHERE i.sale_id = ?1 ORDER BY i.rowid",
+    )?;
+    let rows = statement.query_map([&sale_id], |row| {
+        Ok(ReceiptItem {
+            voucher_code: row.get(0)?,
+            unit_price: row.get(1)?,
+            batch_name: row.get(2)?,
+            plan_name: row.get(3)?,
+        })
+    })?;
+    Ok(SaleReceipt {
+        sale_id,
+        sold_at,
+        voucher_count,
+        total_amount,
+        payment_method,
+        note,
+        items: rows.collect::<rusqlite::Result<Vec<_>>>()?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

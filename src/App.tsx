@@ -10,6 +10,7 @@ type Voucher = {
 };
 type BatchResult = { batchId: string; batchName: string; planId: string; count: number };
 type PlanType = "standard" | "vip" | "staff";
+type SaleReceipt = { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string; note: string | null; items: { voucherCode: string; unitPrice: number; batchName: string; planName: string | null }[] };
 type SalesOverview = { todayCount: number; todayTotal: number; recentSales: { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string }[] };
 type VoucherPlan = {
   id: string; name: string; planType: PlanType; durationDays: number | null;
@@ -29,6 +30,8 @@ export default function App() {
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [plans, setPlans] = useState<VoucherPlan[]>([]);
   const [sales, setSales] = useState<SalesOverview>({ todayCount: 0, todayTotal: 0, recentSales: [] });
+  const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
+  const [receiptFormat, setReceiptFormat] = useState<"a4" | "thermal">("a4");
   const [saleCodes, setSaleCodes] = useState("");
   const [salePrice, setSalePrice] = useState("0");
   const [paymentMethod, setPaymentMethod] = useState("cash");
@@ -40,7 +43,7 @@ export default function App() {
   const [durationDays, setDurationDays] = useState("");
   const [downloadGb, setDownloadGb] = useState("2");
   const [uploadGb, setUploadGb] = useState("2");
-  const [deviceLimit, setDeviceLimit] = useState(2);
+  const [deviceLimit, setDeviceLimit] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [notice, setNotice] = useState("");
@@ -168,6 +171,16 @@ export default function App() {
       await refresh();
     } catch (error) { setSaleNotice(String(error)); }
     finally { setSaleBusy(false); }
+  }
+
+
+  async function openReceipt(saleId: string) {
+    try {
+      const detail = await invoke<SaleReceipt>("get_sale_receipt", { saleId });
+      setReceipt(detail);
+    } catch (error) {
+      setSaleNotice(String(error));
+    }
   }
 
   function changePlanType(next: PlanType) {
@@ -314,28 +327,13 @@ export default function App() {
                 <div className="sale-row" key={sale.saleId}>
                   <span>{sale.voucherCount} voucher(s) · {sale.paymentMethod}</span>
                   <strong>{sale.totalAmount.toLocaleString()} MMK</strong>
+                  <button type="button" className="text-button" onClick={() => void openReceipt(sale.saleId)}>Receipt / Print</button>
                 </div>
               )}
             </div>
           </section>
 
-          <section className="panel sales-panel">
-            <div className="panel-heading"><div><div className="eyebrow">COUNTER OPERATIONS</div><h2>Record a sale</h2></div><span className="count-pill">Today · {sales.todayCount} sales</span></div>
-            <div className="sales-totals"><span>Today's revenue</span><strong>{sales.todayTotal.toLocaleString()} MMK</strong></div>
-            <form className="sale-form" onSubmit={recordSale}>
-              <label>Voucher codes<textarea value={saleCodes} onChange={e => setSaleCodes(e.target.value)} placeholder="Enter codes separated by spaces, commas or new lines" rows={3} required /></label>
-              <div className="sale-fields">
-                <label>Price per voucher (MMK)<input type="number" min="0" step="1" value={salePrice} onChange={e => setSalePrice(e.target.value)} required /></label>
-                <label>Payment method<select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}><option value="cash">Cash</option><option value="mobile">Mobile payment</option><option value="other">Other</option></select></label>
-              </div>
-              <button className="primary-button" disabled={saleBusy}>{saleBusy ? "Recording…" : "Record sale"}<span>↗</span></button>
-            </form>
-            {saleNotice && <p className="notice" role="status">{saleNotice}</p>}
-            <p className="helper">Only available vouchers can be sold. Each sale is saved locally and updates inventory to Sold in one database transaction. This does not activate a voucher on the router.</p>
-            <div className="recent-sales"><strong>Recent sales</strong>
-              {sales.recentSales.length === 0 ? <p className="empty-plans">No sales recorded yet.</p> : sales.recentSales.map(sale => <div className="sale-row" key={sale.saleId}><span>{sale.voucherCount} voucher(s) · {sale.paymentMethod}</span><strong>{sale.totalAmount.toLocaleString()} MMK</strong></div>)}
-            </div>
-          </section>
+          
           <section className="panel plans-panel">
             <div className="panel-heading">
               <div><div className="eyebrow">PRODUCT RULES</div><h2>Voucher plans</h2></div>
@@ -383,6 +381,37 @@ export default function App() {
               )}
             </div>
           </section>
+
+          {receipt && <div className={`receipt-overlay receipt-${receiptFormat}`} role="dialog" aria-modal="true" aria-label="Sale receipt">
+            <div className="receipt-actions">
+              <label>Paper size
+                <select value={receiptFormat} onChange={e => setReceiptFormat(e.target.value as "a4" | "thermal")}>
+                  <option value="a4">A4</option><option value="thermal">58 mm thermal</option>
+                </select>
+              </label>
+              <button type="button" className="primary-button" onClick={() => window.print()}>Print receipt</button>
+              <button type="button" className="text-button" onClick={() => setReceipt(null)}>Close</button>
+            </div>
+            <article className="receipt-paper">
+              <h2>OFFLINE VOUCHER DESK</h2>
+              <p>SALES RECEIPT</p>
+              <div className="receipt-rule" />
+              <div className="receipt-meta"><span>Receipt</span><span>{receipt.saleId.slice(0, 8).toUpperCase()}</span></div>
+              <div className="receipt-meta"><span>Date</span><span>{new Date(receipt.soldAt).toLocaleString()}</span></div>
+              <div className="receipt-meta"><span>Payment</span><span>{receipt.paymentMethod.toUpperCase()}</span></div>
+              <div className="receipt-rule" />
+              <strong>VOUCHERS</strong>
+              {receipt.items.map(item => <div className="receipt-item" key={item.voucherCode}>
+                <div><strong>{item.voucherCode}</strong><small>{item.planName || "Legacy plan"} · {item.batchName}</small></div>
+                <span>{item.unitPrice.toLocaleString()} MMK</span>
+              </div>)}
+              <div className="receipt-rule" />
+              <div className="receipt-meta"><strong>{receipt.voucherCount} voucher(s)</strong><strong>{receipt.totalAmount.toLocaleString()} MMK</strong></div>
+              {receipt.note && <p>{receipt.note}</p>}
+              <p className="receipt-thanks">Thank you!</p>
+            </article>
+          </div>}
+
           <footer>OFFLINE VOUCHER DESK <span>•</span> LOCAL-FIRST BY DESIGN</footer>
         </div>
       </section>
