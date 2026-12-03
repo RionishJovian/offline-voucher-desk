@@ -1,5 +1,5 @@
 use chrono::Utc;
-use rusqlite::{params, Connection, OptionalExtension, Result};
+use rusqlite::{params, Connection, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use uuid::Uuid;
@@ -9,11 +9,11 @@ pub struct VoucherPlan {
     pub id: String,
     pub name: String,
     pub plan_type: String,
-    pub duration_days: Option<u32>,
+    pub duration_days: Option<i64>,
     pub download_limit_bytes: Option<u64>,
     pub upload_limit_bytes: Option<u64>,
-    pub device_limit: u16,
-    pub throttle_kbps: Option<u32>,
+    pub device_limit: i64,
+    pub throttle_kbps: Option<i64>,
     pub created_at: String,
 }
 
@@ -29,7 +29,7 @@ pub struct CreatePlanInput {
     pub throttle_kbps: Option<u32>,
 }
 
-fn validate(input: &CreatePlanInput) -> Result<(), String> {
+fn validate(input: &CreatePlanInput) -> std::result::Result<(), String> {
     let name = input.name.trim();
     if name.is_empty() || name.chars().count() > 60 {
         return Err("Plan name must contain 1–60 characters.".into());
