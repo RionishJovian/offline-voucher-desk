@@ -3,14 +3,19 @@ import type { FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Language, t } from "./i18n";
 
-type Voucher = { code: string; batch_name: string; created_at: string };
-type BatchResult = { batch_id: string; batch_name: string; count: number; vouchers: Voucher[] };
+type VoucherStatus = "available" | "sold" | "active" | "expired" | "disabled";
+type Voucher = {
+  code: string; batchName: string; planName: string | null;
+  status: VoucherStatus; createdAt: string;
+};
+type BatchResult = { batchId: string; batchName: string; planId: string; count: number };
 type PlanType = "standard" | "vip" | "staff";
 type VoucherPlan = {
   id: string; name: string; planType: PlanType; durationDays: number | null;
   downloadLimitBytes: number | null; uploadLimitBytes: number | null;
   deviceLimit: number; createdAt: string;
 };
+const statuses: VoucherStatus[] = ["available", "sold", "active", "expired", "disabled"];
 
 function isTauri() {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -22,33 +27,39 @@ export default function App() {
   const [quantity, setQuantity] = useState(10);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [plans, setPlans] = useState<VoucherPlan[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState("");
   const [planName, setPlanName] = useState("Standard 2GB");
   const [planType, setPlanType] = useState<PlanType>("standard");
   const [durationDays, setDurationDays] = useState("");
   const [downloadGb, setDownloadGb] = useState("2");
   const [uploadGb, setUploadGb] = useState("2");
-  const [deviceLimit, setDeviceLimit] = useState(1);
+  const [deviceLimit, setDeviceLimit] = useState(2);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [notice, setNotice] = useState("");
   const [planNotice, setPlanNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [planBusy, setPlanBusy] = useState(false);
+  const [updatingCode, setUpdatingCode] = useState("");
   const copy = t(language);
+  const my = language === "my";
 
   async function refresh() {
     if (!isTauri()) return;
     try {
-      const [recent, savedPlans] = await Promise.all([
-        invoke<Voucher[]>("list_recent_vouchers"),
+      const [rows, savedPlans] = await Promise.all([
+        invoke<Voucher[]>("list_vouchers", { status: statusFilter, search: search.trim() || null }),
         invoke<VoucherPlan[]>("list_voucher_plans")
       ]);
-      setVouchers(recent);
+      setVouchers(rows);
       setPlans(savedPlans);
+      setSelectedPlanId(current => current || savedPlans[0]?.id || "");
     } catch (error) {
       setNotice(String(error));
     }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { void refresh(); }, [search, statusFilter]);
 
   async function generate(event: FormEvent) {
     event.preventDefault();
@@ -56,11 +67,15 @@ export default function App() {
       setNotice("Run the desktop app to save vouchers to its local database.");
       return;
     }
+    if (!selectedPlanId) {
+      setNotice("Create or select a voucher plan first.");
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
       const result = await invoke<BatchResult>("create_voucher_batch", {
-        batchName: batchName.trim(), quantity
+        batchName: batchName.trim(), planId: selectedPlanId, quantity
       });
       setNotice(`${copy.count}: ${result.count}`);
       await refresh();
@@ -90,23 +105,38 @@ export default function App() {
       if (duration !== null && (!Number.isInteger(duration) || duration <= 0)) {
         throw new Error("Validity must be a positive whole number of days.");
       }
-      await invoke<VoucherPlan>("create_voucher_plan", {
+      const saved = await invoke<VoucherPlan>("create_voucher_plan", {
         input: {
-          name: planName.trim(),
-          planType,
-          durationDays: duration,
+          name: planName.trim(), planType, durationDays: duration,
           downloadLimitBytes: download === null ? null : Math.round(download * 1_000_000_000),
           uploadLimitBytes: upload === null ? null : Math.round(upload * 1_000_000_000),
           deviceLimit: planType === "standard" ? 1 : Math.max(2, deviceLimit),
           throttleKbps: null
         }
       });
+      setSelectedPlanId(saved.id);
       setPlanNotice("Plan saved locally.");
       await refresh();
     } catch (error) {
       setPlanNotice(String(error));
     } finally {
       setPlanBusy(false);
+    }
+  }
+
+  async function changeStatus(code: string, status: VoucherStatus) {
+    setUpdatingCode(code);
+    setNotice("");
+    try {
+      await invoke("set_voucher_status", {
+        code, status, note: "Manually changed in local voucher inventory"
+      });
+      await refresh();
+      setNotice(`Voucher ${code} updated to ${status}.`);
+    } catch (error) {
+      setNotice(String(error));
+    } finally {
+      setUpdatingCode("");
     }
   }
 
@@ -121,13 +151,16 @@ export default function App() {
 
   const formatQuota = (bytes: number | null) =>
     bytes === null ? "No quota" : `${(bytes / 1_000_000_000).toFixed(2)} GB`;
+  const labelStatus = (status: string) => my
+    ? ({ available: "ရရှိနိုင်", sold: "ရောင်းပြီး", active: "အသုံးပြုနေ", expired: "သက်တမ်းကုန်", disabled: "ပိတ်ထား" } as Record<string, string>)[status]
+    : status.charAt(0).toUpperCase() + status.slice(1);
 
   return (
     <main className="shell">
       <aside className="rail">
         <div className="brand-mark">V</div>
         <div className="rail-label">OFFLINE DESK</div>
-        <div className="rail-bottom">v0.1</div>
+        <div className="rail-bottom">v0.2</div>
       </aside>
       <section className="workspace">
         <header className="topbar">
@@ -168,25 +201,54 @@ export default function App() {
                 <label>{copy.batchName}
                   <input value={batchName} onChange={e => setBatchName(e.target.value)} maxLength={80} required />
                 </label>
+                <label>{my ? "Voucher အစီအစဉ်" : "Voucher plan"}
+                  <select value={selectedPlanId} onChange={e => setSelectedPlanId(e.target.value)} required>
+                    <option value="" disabled>{my ? "အစီအစဉ်ရွေးပါ" : "Select a saved plan"}</option>
+                    {plans.map(plan => <option key={plan.id} value={plan.id}>{plan.name} · {plan.planType.toUpperCase()}</option>)}
+                  </select>
+                </label>
                 <label>{copy.quantity}
                   <input type="number" min={1} max={500} value={quantity} onChange={e => setQuantity(Number(e.target.value))} required />
                 </label>
-                <button className="primary-button" disabled={busy}>{busy ? "…" : copy.generate}<span>↗</span></button>
+                <button className="primary-button" disabled={busy || plans.length === 0}>
+                  {busy ? "…" : copy.generate}<span>↗</span>
+                </button>
               </form>
+              {plans.length === 0 && <p className="helper">{my ? "Voucher များမဖန်တီးမီ အောက်တွင် Plan တစ်ခုဖန်တီးပါ။" : "Create a plan below before generating vouchers."}</p>}
               {notice && <p className="notice" role="status">{notice}</p>}
               <p className="helper">{copy.note}</p>
             </section>
             <section className="panel list-panel">
               <div className="panel-heading">
-                <div><div className="eyebrow">LOCAL STOCK</div><h2>{copy.recent}</h2></div>
-                <span className="count-pill">{vouchers.length}</span>
+                <div><div className="eyebrow">LOCAL STOCK</div><h2>{my ? "Voucher စာရင်း" : "Voucher inventory"}</h2></div>
+                <span className="count-pill">{vouchers.length} / 5,000</span>
               </div>
-              {vouchers.length === 0 ? <div className="empty-state"><div className="empty-symbol">◇</div><p>{copy.empty}</p></div> :
-                <div className="voucher-list">
-                  {vouchers.map(voucher => <div className="voucher-row" key={voucher.code}>
-                    <code>{voucher.code}</code><span>{voucher.batch_name}</span>
+              <div className="inventory-toolbar">
+                <input aria-label="Search vouchers" placeholder={my ? "ကုဒ်၊ အုပ်စု သို့မဟုတ် Plan ရှာရန်" : "Search code, batch or plan"} value={search} onChange={e => setSearch(e.target.value)} />
+                <select aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                  <option value="all">{my ? "အခြေအနေအားလုံး" : "All statuses"}</option>
+                  {statuses.map(status => <option key={status} value={status}>{labelStatus(status)}</option>)}
+                </select>
+              </div>
+              {vouchers.length === 0 ? <div className="empty-state"><div className="empty-symbol">◇</div><p>{my ? "ကိုက်ညီသော Voucher မရှိပါ။" : "No matching vouchers found."}</p></div> :
+                <div className="voucher-list inventory-list">
+                  {vouchers.map(voucher => <div className="inventory-row" key={voucher.code}>
+                    <div className="inventory-main">
+                      <code>{voucher.code}</code>
+                      <span>{voucher.batchName} · {voucher.planName || (my ? "Plan မရှိ" : "Legacy / no plan")}</span>
+                    </div>
+                    <select
+                      aria-label={`Status for voucher ${voucher.code}`}
+                      className={`status-select status-${voucher.status}`}
+                      value={voucher.status}
+                      disabled={updatingCode === voucher.code}
+                      onChange={e => void changeStatus(voucher.code, e.target.value as VoucherStatus)}
+                    >
+                      {statuses.map(status => <option key={status} value={status}>{labelStatus(status)}</option>)}
+                    </select>
                   </div>)}
                 </div>}
+              <p className="helper">{my ? "အခြေအနေပြောင်းလဲမှုတိုင်းကို စက်တွင်းမှတ်တမ်းတွင် သိမ်းဆည်းသည်။" : "Manual status changes are recorded in the local audit history. This does not change router state."}</p>
             </section>
           </div>
           <section className="panel plans-panel">
