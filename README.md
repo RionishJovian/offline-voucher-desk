@@ -9,15 +9,16 @@ Standalone Windows desktop application for offline MikroTik HotSpot voucher oper
 - No SaaS/cloud dependency at runtime.
 - Local voucher creation, inventory, sales, printing, and backup must work without a router or internet.
 
-## Repository status
-This is the Milestone 0 planning and preservation package. It is not yet an initialized Tauri application and does not claim to contain a working RouterOS client.
+## Current status
+Milestone 1 foundation is under review in [PR #1](https://github.com/RionishJovian/offline-voucher-desk/pull/1). The branch contains a Tauri 2 / React / TypeScript shell, local SQLite persistence, voucher batch generation, and initial plan management. It is not yet merged or accepted as a Windows desktop release.
+
+The original legacy archive is preserved unchanged at the repository root as [MegaMagic-Offline-Vouchers.zip](./MegaMagic-Offline-Vouchers.zip). Its SHA-256 is recorded in `legacy-baseline/SHA256SUMS.txt` and matches the original upload.
 
 ## Start here
 1. Read `docs/PRODUCT_SPEC.md`.
 2. Read `docs/ARCHITECTURE.md` and `docs/SECURITY_AND_ROUTER_API.md`.
-3. Follow `tasks/MILESTONE_0.md`.
-4. Use `tasks/CODEX_IMPLEMENTATION_PROMPT.md` to start cloud implementation.
-5. Keep `legacy-baseline/MegaMagic-Offline-Vouchers.zip` immutable.
+3. Review `docs/LEGACY_BASELINE_REVIEW.md` for verified legacy findings.
+4. Follow `tasks/MILESTONE_0.md` and `tasks/CODEX_IMPLEMENTATION_PROMPT.md`.
 
 ## Non-negotiable engineering rules
 - Never treat local status as proof of router state.
