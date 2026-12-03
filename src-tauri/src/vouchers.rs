@@ -24,7 +24,11 @@ fn unique_code(transaction: &Transaction<'_>) -> rusqlite::Result<String> {
     for _ in 0..100 {
         let code = format!("{:06}", OsRng.gen_range(0..1_000_000_u32));
         let exists: Option<String> = transaction
-            .query_row("SELECT code FROM vouchers WHERE code = ?1", [&code], |row| row.get(0))
+            .query_row(
+                "SELECT code FROM vouchers WHERE code = ?1",
+                [&code],
+                |row| row.get(0),
+            )
             .optional()?;
         if exists.is_none() {
             return Ok(code);
@@ -33,10 +37,16 @@ fn unique_code(transaction: &Transaction<'_>) -> rusqlite::Result<String> {
     Err(rusqlite::Error::QueryReturnedNoRows)
 }
 
-pub fn create_batch(path: &Path, batch_name: String, quantity: u16) -> rusqlite::Result<BatchResult> {
+pub fn create_batch(
+    path: &Path,
+    batch_name: String,
+    quantity: u16,
+) -> rusqlite::Result<BatchResult> {
     let batch_name = batch_name.trim().to_owned();
     if batch_name.is_empty() || batch_name.chars().count() > 80 || !(1..=500).contains(&quantity) {
-        return Err(rusqlite::Error::InvalidParameterName("invalid batch name or quantity".into()));
+        return Err(rusqlite::Error::InvalidParameterName(
+            "invalid batch name or quantity".into(),
+        ));
     }
 
     let mut connection = Connection::open(path)?;
@@ -82,8 +92,12 @@ mod tests {
         crate::db::initialize(&path).unwrap();
         let result = create_batch(&path, "Unit test".into(), 100).unwrap();
         assert_eq!(result.count, 100);
-        assert!(result.vouchers.iter().all(|v| v.code.len() == 6 && v.code.chars().all(|c| c.is_ascii_digit())));
-        let unique: std::collections::HashSet<_> = result.vouchers.iter().map(|v| &v.code).collect();
+        assert!(result
+            .vouchers
+            .iter()
+            .all(|v| v.code.len() == 6 && v.code.chars().all(|c| c.is_ascii_digit())));
+        let unique: std::collections::HashSet<_> =
+            result.vouchers.iter().map(|v| &v.code).collect();
         assert_eq!(unique.len(), 100);
         let rows = crate::db::list_recent_vouchers(&path).unwrap();
         assert_eq!(rows.len(), 30);
