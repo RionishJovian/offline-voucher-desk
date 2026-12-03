@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Language, t } from "./i18n";
 
@@ -29,7 +30,7 @@ export default function App() {
 
   useEffect(() => { void refresh(); }, []);
 
-  async function generate(event: React.FormEvent) {
+  async function generate(event: FormEvent) {
     event.preventDefault();
     if (!isTauri()) {
       setNotice("Run the desktop app to save vouchers to its local database.");
