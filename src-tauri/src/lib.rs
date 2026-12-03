@@ -1,8 +1,6 @@
 mod db;
 mod vouchers;
 
-use tauri::Manager;
-
 #[tauri::command]
 fn list_recent_vouchers(app: tauri::AppHandle) -> Result<Vec<vouchers::VoucherRow>, String> {
     let path = db::database_path(&app)?;
