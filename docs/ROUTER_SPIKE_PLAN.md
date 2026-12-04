@@ -11,7 +11,7 @@ Nothing here is production code. Output is a results table (below) plus a short 
 - Docs moved to `manual.mikrotik.com`; the `help.mikrotik.com` pages are frozen. Re-check field names on the device itself (`/ip/hotspot/user/print detail`, or the manual) before relying on them.
 
 ## Preconditions
-- A physical RouterOS 7 device (record exact version and board), not production, with HotSpot already configured on a test interface.
+- A physical RouterOS 7 device (record exact version and board), not production, with HotSpot already configured on a test interface for rows 1-19. Rows 20-25 need a spare interface or a reset router where creating a HotSpot is harmless.
 - A configuration backup and export taken first (`/system backup save`, `/export`). Record them outside the repo.
 - A test client device (phone or laptop) on the HotSpot network; ideally a second one, and one with MAC randomisation on.
 - Never commit router addresses, credentials, certificates, private keys, or exports.
@@ -46,6 +46,17 @@ Run each step with a throwaway client, record the result in the table. "Expected
 | 17 | Post-quota throttle | Attempt a throttling design (e.g. profile switch via script/scheduler); otherwise mark unsupported | proven design or an explicit "not supported" |
 | 18 | Timeouts | Idle for 5 minutes with `idle-timeout` / `keepalive-timeout` | which setting matches the "five-minute timeout" requirement |
 | 19 | Redaction | Capture app logs/errors during failures | no passwords or voucher codes anywhere |
+| 20 | HotSpot plan | Router panel: Preview HotSpot setup on a spare interface (not WAN or management) | 7 steps listed; router unchanged afterwards (`/export` diff) |
+| 21 | HotSpot create | Create on router | each PUT accepted (address, pool, dhcp network, dhcp server, hotspot profile, hotspot server, masquerade); record any rejected field names verbatim |
+| 22 | HotSpot result | After create, `GET /rest/file`, `/rest/ip/hotspot`, `/rest/ip/hotspot/profile` | does `hotspot/login.html` exist without running the setup wizard; profile `html-directory` and `login-by` as stored |
+| 23 | HotSpot client | Join the test client to that interface | DHCP lease from the new pool; any page redirects to login; after a voucher login the internet works (masquerade) |
+| 24 | HotSpot rollback | Make a later step fail (e.g. remove the app account's firewall policy, or create a clashing object between preview and create) | everything created by that run is removed; nothing tagged `offline-voucher-desk` left over |
+| 25 | HotSpot refusals | Preview on an interface that already has a HotSpot; an overlapping subnet; a taken name | refused before any write |
+| 26 | Login upload | Upload the generated page (about 35 KB with the embedded background) | PATCH on `/rest/file/<id>` accepted; read-back equal; client shows the new page with background; record the size at which the router refuses |
+| 27 | Upload backup | Upload over a page not made by this app | original text saved in the app (`portal.router_backup`); a second upload does not overwrite that backup |
+| 28 | Upload paths | Profile with a non-default `html-directory` (including `flash/hotspot`); delete `login.html` and upload | upload follows the directory; missing file gives the "run HotSpot setup first" message; record whether REST can create the file |
+| 29 | Cleanup scan | Users: one past `limit-uptime`, one past `limit-bytes-total`, one unused, one not in the app | field names and formats of `uptime`, `bytes-in`, `bytes-out` as returned; scan lists exactly the two used-up app users |
+| 30 | Cleanup remove | Remove them; also try a user with an active session | deleted on router; local voucher `expired`; unused user skipped; sales rows untouched; what happens to the session |
 
 ## Transport decision (after the matrix)
 Choose REST over HTTPS unless one of these shows up:
@@ -56,8 +67,8 @@ Choose REST over HTTPS unless one of these shows up:
 If so, evaluate the binary API with `mikrotik-rs` (`tokio-tls` feature) and check first whether it allows a custom certificate verifier. Either way the app talks through the `RouterTransport` trait, so the choice stays swappable.
 
 ## Exit criteria
-- Rows 1-19 filled in, with RouterOS version and board noted.
-- Minimal policy set for the app account documented.
+- Rows 1-30 filled in, with RouterOS version and board noted.
+- Minimal policy set for the app account documented, including what file writes, IP/DHCP/firewall writes and user deletes each need.
 - `SECURITY_AND_ROUTER_API.md` and `PRODUCT_SPEC.md` updated: every "assumed" item is now "verified", "unsupported", or "workaround".
 - Decision note: transport, batch strategy (sequential, parallel, or import), expiry mechanism, quota/throttle approach.
 - Only then start the adapter, with the mock tests listed in `SECURITY_AND_ROUTER_API.md`.
