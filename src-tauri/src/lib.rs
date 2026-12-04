@@ -273,6 +273,31 @@ fn export_portal_page(settings: portal::PortalSettings, preview: bool) -> Result
     portal::render(&settings, preview)
 }
 
+#[tauri::command]
+async fn upload_portal_to_router(
+    app: tauri::AppHandle,
+    settings: portal::PortalSettings,
+    password: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let html = portal::render(&settings, false)?;
+        let transport = router_transport(&app, &password)?;
+        let up = router::portal_upload::upload_login(&transport, &html)?;
+        if let Some(old) = up.previous {
+            let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+            conn.execute(
+                "INSERT INTO app_settings(key, value) VALUES('portal.router_backup', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [old],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(format!("Uploaded and verified {} on the router.", up.path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -305,7 +330,8 @@ pub fn run() {
             router_batch_status,
             get_portal_settings,
             save_portal_settings,
-            export_portal_page
+            export_portal_page,
+            upload_portal_to_router
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");

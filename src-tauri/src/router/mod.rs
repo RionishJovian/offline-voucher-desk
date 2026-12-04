@@ -1,4 +1,5 @@
 pub mod pin;
+pub mod portal_upload;
 pub mod push;
 pub mod rest;
 

@@ -91,7 +91,13 @@ fn text(language: &str, en: &str, my: &str) -> String {
     }
 }
 
+/// Bundled background, embedded in login.html so the router needs no separate image file.
+const BACKGROUND: &[u8] = include_bytes!("../assets/bg.jpg");
+
+use base64::Engine;
+
 const TEMPLATE: &str = r#"<!DOCTYPE html>
+<!-- offline-voucher-desk -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -99,7 +105,7 @@ const TEMPLATE: &str = r#"<!DOCTYPE html>
 <title>@@BUSINESS@@</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Myanmar","Myanmar Text",Padauk,Helvetica,Arial,sans-serif}
-body{background:#0f172a url('bg.jpg') center/cover no-repeat fixed;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;color:#f8fafc}
+body{background:#0f172a url('@@BG@@') center/cover no-repeat fixed;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;color:#f8fafc}
 .card{background:rgba(15,23,42,.85);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:32px;width:100%;max-width:400px;box-shadow:0 20px 25px -5px rgba(0,0,0,.5);text-align:center}
 .logo{font-size:24px;font-weight:800;color:#38bdf8;margin-bottom:8px;overflow-wrap:anywhere}
 .subtitle{font-size:14px;color:#94a3b8;margin-bottom:24px;overflow-wrap:anywhere}
@@ -178,7 +184,9 @@ pub fn render(settings: &PortalSettings, preview: bool) -> Result<String, String
         info = format!("<div class=\"info-box\">\n{info}</div>");
     }
 
+    let bg = format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(BACKGROUND));
     let page = TEMPLATE
+        .replace("@@BG@@", &bg)
         .replace("@@NOTE@@", if preview { "<div class=\"subtitle\">Design preview only. Voucher login runs on the MikroTik.</div>\n" } else { "" })
         .replace("@@ERROR@@", &if preview { String::new() } else { format!("$(if error)\n<div class=\"error\"><strong>{denied}:</strong> $(error)</div>\n$(endif)") })
         .replace("@@ACTION@@", if preview { "#" } else { "$(link-login-only)" })
@@ -279,5 +287,12 @@ mod tests {
         assert!(render(&with(|s| s.language = "fr".into()), false).is_err());
         assert!(render(&with(|s| s.business = " ".into()), false).is_err());
         assert!(render(&with(|s| s.info_lines = vec!["x".into(); 6]), false).is_err());
+    }
+
+    #[test]
+    fn real_page_fits_router_upload_limit_and_embeds_background() {
+        let page = render(&PortalSettings { business: "Shop".into(), language: "both".into(), ..Default::default() }, false).unwrap();
+        assert!(page.len() < 61_000, "{}", page.len());
+        assert!(page.contains("data:image/jpeg;base64,") && page.contains(crate::router::portal_upload::MARKER));
     }
 }

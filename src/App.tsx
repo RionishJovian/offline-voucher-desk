@@ -306,12 +306,17 @@ export default function App() {
     return { ...portal, infoLines: portalInfoText.split("\n").map(l => l.trim()).filter(Boolean) };
   }
 
-  async function portalAction(kind: "save" | "login" | "preview") {
+  async function portalAction(kind: "save" | "login" | "preview" | "upload") {
     if (!isTauri()) { setPortalNotice("Run the desktop app to export portal pages."); return; }
     try {
       const saved = await invoke<PortalSettings>("save_portal_settings", { settings: currentPortal() });
       setPortal(saved); setPortalInfoText(saved.infoLines.join("\n"));
       if (kind === "save") { setPortalNotice("Portal details saved."); return; }
+      if (kind === "upload") {
+        setPortalNotice("Uploading…");
+        setPortalNotice(await invoke<string>("upload_portal_to_router", { settings: saved, password: routerPassword }));
+        return;
+      }
       const page = await invoke<string>("export_portal_page", { settings: saved, preview: kind === "preview" });
       const url = URL.createObjectURL(new Blob([page], { type: "text/html" }));
       const anchor = document.createElement("a");
@@ -704,8 +709,9 @@ export default function App() {
               <button type="button" className="primary-button" onClick={() => void portalAction("preview")}>Download preview.html</button>
               <button type="button" className="primary-button" onClick={() => void portalAction("login")}>Download login.html</button>
             </div>
+            <button type="button" className="primary-button" onClick={() => void portalAction("upload")}>Upload login.html to router</button>
             <button type="button" className="primary-button" onClick={() => void portalAction("save")}>Save details</button>
-            <p className="helper">Upload login.html to the router's HotSpot HTML folder (back it up first) and keep the router's own md5.js. An optional bg.jpg placed beside it is used as the background. The page turns the typed code to capital letters before login. Burmese wording should be reviewed by a native speaker. The app does not upload the page to the router yet.</p>
+            <p className="helper">Upload login.html to the router's HotSpot HTML folder (back it up first) and keep the router's own md5.js. The background image is built into the page. The page turns the typed code to capital letters before login. Burmese wording should be reviewed by a native speaker. Upload uses the connection above (enter the password there); it only replaces an existing login.html, so run the router's HotSpot setup first. If the old page was not made by this app, its copy is kept in the app. Not yet tested on a real router.</p>
             {portalNotice && <p className="notice">{portalNotice}</p>}
           </section>
           <section className="panel backup-panel">
