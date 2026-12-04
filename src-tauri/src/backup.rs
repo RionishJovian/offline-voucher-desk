@@ -165,14 +165,9 @@ pub fn restore_snapshot(path: &Path, bytes: &[u8]) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::db;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_path(label: &str) -> PathBuf {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("ovd-{label}-{stamp}.sqlite3"))
+        std::env::temp_dir().join(format!("ovd-{label}-{}.sqlite3", Uuid::new_v4()))
     }
 
     #[test]

@@ -368,14 +368,9 @@ mod tests {
     use super::*;
     use crate::db;
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn path() -> std::path::PathBuf {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("ovd-legacy-{stamp}.sqlite3"))
+        std::env::temp_dir().join(format!("ovd-legacy-{}.sqlite3", uuid::Uuid::new_v4()))
     }
 
     fn fixture(batch_id: &str, codes: &[&str]) -> String {
