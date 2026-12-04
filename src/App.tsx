@@ -12,6 +12,7 @@ type BatchResult = { batchId: string; batchName: string; planId: string; count: 
 type BatchSummary = { id: string; name: string; planName: string | null; voucherCount: number; createdAt: string };
 type PushSummary = { total: number; created: number; alreadyPresent: number; failed: number; unknown: number; notAttempted: number; stopped: string | null };
 type RouterStatus = { confirmed: number; failed: number; unknown: number; executing: number };
+type PortalSettings = { business: string; wifiName: string; support: string; infoLines: string[]; language: "en" | "my" | "both" };
 type PlanType = "standard" | "vip" | "staff";
 type SaleReceipt = { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string; note: string | null; items: { voucherCode: string; unitPrice: number; batchName: string; planName: string | null }[] };
 type SalesReport = { startDate: string; endDate: string; salesCount: number; voucherCount: number; revenue: number; daily: { period: string; salesCount: number; voucherCount: number; revenue: number }[]; payments: { paymentMethod: string; salesCount: number; revenue: number }[] };
@@ -74,6 +75,9 @@ export default function App() {
   const [batches, setBatches] = useState<BatchSummary[]>([]);
   const [rscBatchId, setRscBatchId] = useState("");
   const [rscNotice, setRscNotice] = useState("");
+  const [portal, setPortal] = useState<PortalSettings>({ business: "Guest Wi-Fi", wifiName: "", support: "", infoLines: [], language: "both" });
+  const [portalInfoText, setPortalInfoText] = useState("");
+  const [portalNotice, setPortalNotice] = useState("");
   const [routerHost, setRouterHost] = useState("");
   const [routerUser, setRouterUser] = useState("");
   const [routerFingerprint, setRouterFingerprint] = useState("");
@@ -110,6 +114,12 @@ export default function App() {
     if (!isTauri()) return;
     invoke<{ host: string; username: string; fingerprint: string }>("get_router_settings")
       .then(r => { setRouterHost(r.host); setRouterUser(r.username); setRouterFingerprint(r.fingerprint); })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    invoke<PortalSettings>("get_portal_settings")
+      .then(p => { setPortal(p); setPortalInfoText(p.infoLines.join("\n")); })
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -290,6 +300,31 @@ export default function App() {
     header.set(salt, 8);
     header.set(nonce, 24);
     return header;
+  }
+
+  function currentPortal(): PortalSettings {
+    return { ...portal, infoLines: portalInfoText.split("\n").map(l => l.trim()).filter(Boolean) };
+  }
+
+  async function portalAction(kind: "save" | "login" | "preview") {
+    if (!isTauri()) { setPortalNotice("Run the desktop app to export portal pages."); return; }
+    try {
+      const saved = await invoke<PortalSettings>("save_portal_settings", { settings: currentPortal() });
+      setPortal(saved); setPortalInfoText(saved.infoLines.join("\n"));
+      if (kind === "save") { setPortalNotice("Portal details saved."); return; }
+      const page = await invoke<string>("export_portal_page", { settings: saved, preview: kind === "preview" });
+      const url = URL.createObjectURL(new Blob([page], { type: "text/html" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = kind === "preview" ? "preview.html" : "login.html";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setPortalNotice(kind === "preview"
+        ? "preview.html saved. Open it in a browser to review the design; it does not connect to a router."
+        : "login.html saved. Back up the router's HotSpot HTML folder first, then upload this file and keep the router's md5.js.");
+    } catch (error) {
+      setPortalNotice(String(error));
+    }
   }
 
   async function downloadRsc() {
@@ -649,6 +684,29 @@ export default function App() {
               {pushSummary && <p className="notice">{`Created ${pushSummary.created}, already on router ${pushSummary.alreadyPresent}, failed ${pushSummary.failed}, unknown ${pushSummary.unknown}, not attempted ${pushSummary.notAttempted}.`}{pushSummary.stopped ? ` ${pushSummary.stopped}` : ""}</p>}
               {routerStatus && (routerStatus.confirmed + routerStatus.failed + routerStatus.unknown + routerStatus.executing > 0) && <p className="helper">{`Router state for this batch: ${routerStatus.confirmed} confirmed, ${routerStatus.failed} failed, ${routerStatus.unknown} unknown${routerStatus.executing ? `, ${routerStatus.executing} interrupted` : ""}. Local status is not proof of router state.`}</p>}
             </div>
+          </section>
+          <section className="panel portal-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">CAPTIVE PORTAL</div><h2>{my ? "Login စာမျက်နှာ" : "HotSpot login page"}</h2></div>
+            </div>
+            <div className="inventory-toolbar">
+              <input placeholder="Business name" maxLength={60} value={portal.business} onChange={e => setPortal({ ...portal, business: e.target.value })} aria-label="Business name" />
+              <input placeholder="Wi-Fi name (optional)" maxLength={60} value={portal.wifiName} onChange={e => setPortal({ ...portal, wifiName: e.target.value })} aria-label="Wi-Fi name" />
+            </div>
+            <div className="inventory-toolbar">
+              <input placeholder="Support contact (optional)" maxLength={80} value={portal.support} onChange={e => setPortal({ ...portal, support: e.target.value })} aria-label="Support contact" />
+              <select value={portal.language} onChange={e => setPortal({ ...portal, language: e.target.value as PortalSettings["language"] })} aria-label="Portal language">
+                <option value="both">English + Burmese</option><option value="en">English</option><option value="my">Burmese</option>
+              </select>
+            </div>
+            <textarea rows={4} placeholder="Information lines, one per line (max 5). Only state rules you have verified on your router." value={portalInfoText} onChange={e => setPortalInfoText(e.target.value)} aria-label="Information lines" style={{ width: "100%", padding: 10, font: "inherit", fontSize: 12, border: "1px solid #dfe6de", borderRadius: 8 }} />
+            <div className="inventory-toolbar">
+              <button type="button" className="primary-button" onClick={() => void portalAction("preview")}>Download preview.html</button>
+              <button type="button" className="primary-button" onClick={() => void portalAction("login")}>Download login.html</button>
+            </div>
+            <button type="button" className="primary-button" onClick={() => void portalAction("save")}>Save details</button>
+            <p className="helper">Upload login.html to the router's HotSpot HTML folder (back it up first) and keep the router's own md5.js. An optional bg.jpg placed beside it is used as the background. The page turns the typed code to capital letters before login. Burmese wording should be reviewed by a native speaker. The app does not upload the page to the router yet.</p>
+            {portalNotice && <p className="notice">{portalNotice}</p>}
           </section>
           <section className="panel backup-panel">
             <div className="panel-heading">

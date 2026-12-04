@@ -2,6 +2,7 @@ mod backup;
 mod db;
 mod legacy_import;
 mod plans;
+mod portal;
 mod router;
 mod rsc;
 mod sales;
@@ -244,6 +245,34 @@ fn router_batch_status(
     router::push::batch_status(&db::database_path(&app)?, &batch_id)
 }
 
+#[tauri::command]
+fn get_portal_settings(app: tauri::AppHandle) -> Result<portal::PortalSettings, String> {
+    let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+    Ok(serde_json::from_str(&read_setting(&conn, "portal.settings")).unwrap_or_default())
+}
+
+#[tauri::command]
+fn save_portal_settings(
+    app: tauri::AppHandle,
+    settings: portal::PortalSettings,
+) -> Result<portal::PortalSettings, String> {
+    let clean = portal::validate(&settings)?;
+    let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO app_settings(key, value) VALUES('portal.settings', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [serde_json::to_string(&clean).map_err(|e| e.to_string())?],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(clean)
+}
+
+/// `preview` false: login.html for the router; true: standalone design preview.
+#[tauri::command]
+fn export_portal_page(settings: portal::PortalSettings, preview: bool) -> Result<String, String> {
+    portal::render(&settings, preview)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -273,7 +302,10 @@ pub fn run() {
             save_router_settings,
             test_router_connection,
             push_batch_to_router,
-            router_batch_status
+            router_batch_status,
+            get_portal_settings,
+            save_portal_settings,
+            export_portal_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");
