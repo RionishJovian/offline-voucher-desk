@@ -58,10 +58,18 @@ type PlanRow = (
     Option<i64>,
 );
 
-/// Builds a RouterOS script that adds one HotSpot user per voucher (code = username = password).
-pub fn export_rsc(path: &Path, batch_id: &str) -> Result<String, String> {
+pub struct BatchData {
+    pub name: String,
+    pub plan_name: Option<String>,
+    pub days: Option<i64>,
+    pub quota_bytes: Option<i64>,
+    pub devices: Option<i64>,
+    pub codes: Vec<String>,
+}
+
+pub fn load_batch(path: &Path, batch_id: &str) -> Result<BatchData, String> {
     let connection = Connection::open(path).map_err(|e| e.to_string())?;
-    let (batch_name, plan_name, days, down, up, devices): PlanRow = connection
+    let (name, plan_name, days, down, up, devices): PlanRow = connection
         .query_row(
             "SELECT b.name, p.name, p.duration_days, p.download_limit_bytes, p.upload_limit_bytes, p.device_limit
              FROM voucher_batches b LEFT JOIN voucher_plans p ON p.id = b.plan_id WHERE b.id = ?1",
@@ -78,7 +86,6 @@ pub fn export_rsc(path: &Path, batch_id: &str) -> Result<String, String> {
             },
         )
         .map_err(|_| "Batch not found.".to_string())?;
-
     let mut statement = connection
         .prepare("SELECT code FROM vouchers WHERE batch_id = ?1 ORDER BY code")
         .map_err(|e| e.to_string())?;
@@ -96,36 +103,51 @@ pub fn export_rsc(path: &Path, batch_id: &str) -> Result<String, String> {
     {
         return Err(format!("Voucher code {bad:?} is not safe to export."));
     }
+    // Combined quota: direction and post-quota throttling are not enforced (see spike plan).
+    let quota_bytes = if down.is_some() || up.is_some() {
+        Some(down.unwrap_or(0) + up.unwrap_or(0))
+    } else {
+        None
+    };
+    Ok(BatchData {
+        name,
+        plan_name,
+        days,
+        quota_bytes,
+        devices,
+        codes,
+    })
+}
 
-    let profile = ros_string(plan_name.as_deref().unwrap_or("default"));
+/// Builds a RouterOS script that adds one HotSpot user per voucher (code = username = password).
+pub fn export_rsc(path: &Path, batch_id: &str) -> Result<String, String> {
+    let batch = load_batch(path, batch_id)?;
+    let profile = ros_string(batch.plan_name.as_deref().unwrap_or("default"));
     let mut user_opts = format!(" profile=\"{profile}\"");
-    if let Some(days) = days {
+    if let Some(days) = batch.days {
         user_opts.push_str(&format!(" limit-uptime={days}d"));
     }
-    if down.is_some() || up.is_some() {
-        user_opts.push_str(&format!(
-            " limit-bytes-total={}",
-            down.unwrap_or(0) + up.unwrap_or(0)
-        ));
+    if let Some(quota) = batch.quota_bytes {
+        user_opts.push_str(&format!(" limit-bytes-total={quota}"));
     }
-    user_opts.push_str(&format!(" comment=\"{}\"", ros_string(&batch_name)));
+    user_opts.push_str(&format!(" comment=\"{}\"", ros_string(&batch.name)));
 
     let mut script = format!(
         "# Offline Voucher Desk - batch: {}\n# Plan: {} | Vouchers: {} | Generated: {}\n\
          # Each code is both username and password. Run only after HotSpot is configured.\n\
          # limit-uptime is cumulative connected time, NOT expiry after first login.\n\
          # limit-bytes-total = download + upload quota; direction/throttling is not enforced here.\n",
-        comment_text(&batch_name),
-        comment_text(plan_name.as_deref().unwrap_or("none (profile \"default\")")),
-        codes.len(),
+        comment_text(&batch.name),
+        comment_text(batch.plan_name.as_deref().unwrap_or("none (profile \"default\")")),
+        batch.codes.len(),
         Utc::now().format("%Y-%m-%d %H:%M UTC"),
     );
-    if let (Some(_), Some(devices)) = (&plan_name, devices) {
+    if let (Some(_), Some(devices)) = (&batch.plan_name, batch.devices) {
         script.push_str(&format!(
             ":if ([:len [/ip hotspot user profile find where name=\"{profile}\"]] = 0) do={{ /ip hotspot user profile add name=\"{profile}\" shared-users={devices} }}\n"
         ));
     }
-    for code in &codes {
+    for code in &batch.codes {
         script.push_str(&format!(
             "/ip hotspot user add name=\"{code}\" password=\"{code}\"{user_opts}\n"
         ));

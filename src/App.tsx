@@ -10,6 +10,8 @@ type Voucher = {
 };
 type BatchResult = { batchId: string; batchName: string; planId: string; count: number };
 type BatchSummary = { id: string; name: string; planName: string | null; voucherCount: number; createdAt: string };
+type PushSummary = { total: number; created: number; alreadyPresent: number; failed: number; unknown: number; notAttempted: number; stopped: string | null };
+type RouterStatus = { confirmed: number; failed: number; unknown: number; executing: number };
 type PlanType = "standard" | "vip" | "staff";
 type SaleReceipt = { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string; note: string | null; items: { voucherCode: string; unitPrice: number; batchName: string; planName: string | null }[] };
 type SalesReport = { startDate: string; endDate: string; salesCount: number; voucherCount: number; revenue: number; daily: { period: string; salesCount: number; voucherCount: number; revenue: number }[]; payments: { paymentMethod: string; salesCount: number; revenue: number }[] };
@@ -72,6 +74,14 @@ export default function App() {
   const [batches, setBatches] = useState<BatchSummary[]>([]);
   const [rscBatchId, setRscBatchId] = useState("");
   const [rscNotice, setRscNotice] = useState("");
+  const [routerHost, setRouterHost] = useState("");
+  const [routerUser, setRouterUser] = useState("");
+  const [routerFingerprint, setRouterFingerprint] = useState("");
+  const [routerPassword, setRouterPassword] = useState("");
+  const [routerBusy, setRouterBusy] = useState(false);
+  const [routerNotice, setRouterNotice] = useState("");
+  const [pushSummary, setPushSummary] = useState<PushSummary | null>(null);
+  const [routerStatus, setRouterStatus] = useState<RouterStatus | null>(null);
   const copy = t(language);
   const my = language === "my";
 
@@ -96,6 +106,36 @@ export default function App() {
   }
 
   useEffect(() => { void refresh(); }, [search, statusFilter]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    invoke<{ host: string; username: string; fingerprint: string }>("get_router_settings")
+      .then(r => { setRouterHost(r.host); setRouterUser(r.username); setRouterFingerprint(r.fingerprint); })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!isTauri() || !rscBatchId) { setRouterStatus(null); return; }
+    invoke<RouterStatus>("router_batch_status", { batchId: rscBatchId }).then(setRouterStatus).catch(() => setRouterStatus(null));
+  }, [rscBatchId, pushSummary]);
+
+  async function routerAction(kind: "save" | "test" | "push") {
+    if (!isTauri()) { setRouterNotice("Run the desktop app to connect to a router."); return; }
+    setRouterBusy(true); setRouterNotice(""); if (kind === "push") setPushSummary(null);
+    try {
+      await invoke("save_router_settings", { settings: { host: routerHost.trim(), username: routerUser.trim(), fingerprint: routerFingerprint.trim() } });
+      if (kind === "save") setRouterNotice("Connection details saved. The password is never saved.");
+      if (kind === "test") setRouterNotice(await invoke<string>("test_router_connection", { password: routerPassword }));
+      if (kind === "push") {
+        if (!rscBatchId) throw new Error("Create a voucher batch first.");
+        const batch = batches.find(b => b.id === rscBatchId);
+        if (!window.confirm(`Add up to ${batch?.voucherCount ?? 0} HotSpot users to router ${routerHost.trim()}? Existing users with the same name are never overwritten.`)) return;
+        setPushSummary(await invoke<PushSummary>("push_batch_to_router", { batchId: rscBatchId, password: routerPassword }));
+      }
+    } catch (error) {
+      setRouterNotice(String(error));
+    } finally {
+      setRouterBusy(false);
+    }
+  }
 
   async function generate(event: FormEvent) {
     event.preventDefault();
@@ -589,6 +629,26 @@ export default function App() {
             </div>
             <p className="helper">Adds each voucher as a HotSpot user (code = username = password) with its plan's profile, uptime and quota. Time limit is cumulative connected time, not expiry after first login. The app does not talk to the router yet.</p>
             {rscNotice && <p className="notice">{rscNotice}</p>}
+            <div className="router-connect">
+              <div className="eyebrow">DIRECT PUSH (EXPERIMENTAL, NOT TESTED ON REAL ROUTEROS)</div>
+              <div className="inventory-toolbar">
+                <input placeholder="Router address, e.g. 192.168.88.1" value={routerHost} onChange={e => setRouterHost(e.target.value)} aria-label="Router address" />
+                <input placeholder="Username" value={routerUser} onChange={e => setRouterUser(e.target.value)} aria-label="Router username" autoComplete="off" />
+              </div>
+              <div className="inventory-toolbar">
+                <input placeholder="Certificate SHA-256 fingerprint" value={routerFingerprint} onChange={e => setRouterFingerprint(e.target.value)} aria-label="Certificate fingerprint" />
+                <input type="password" placeholder="Password (not saved)" value={routerPassword} onChange={e => setRouterPassword(e.target.value)} aria-label="Router password" autoComplete="off" />
+              </div>
+              <div className="inventory-toolbar">
+                <button type="button" className="primary-button" disabled={routerBusy} onClick={() => void routerAction("save")}>Save details</button>
+                <button type="button" className="primary-button" disabled={routerBusy} onClick={() => void routerAction("test")}>Test connection</button>
+              </div>
+              <button type="button" className="primary-button" disabled={routerBusy || !rscBatchId} onClick={() => void routerAction("push")}>Push selected batch to router</button>
+              <p className="helper">Connects over HTTPS only (REST API, RouterOS 7) and trusts only the certificate with this fingerprint. Each user is read back to verify. If the connection drops mid-write the voucher is marked unknown; run the push again to reconcile. Use a router account with only the permissions it needs.</p>
+              {routerNotice && <p className="notice">{routerNotice}</p>}
+              {pushSummary && <p className="notice">{`Created ${pushSummary.created}, already on router ${pushSummary.alreadyPresent}, failed ${pushSummary.failed}, unknown ${pushSummary.unknown}, not attempted ${pushSummary.notAttempted}.`}{pushSummary.stopped ? ` ${pushSummary.stopped}` : ""}</p>}
+              {routerStatus && (routerStatus.confirmed + routerStatus.failed + routerStatus.unknown + routerStatus.executing > 0) && <p className="helper">{`Router state for this batch: ${routerStatus.confirmed} confirmed, ${routerStatus.failed} failed, ${routerStatus.unknown} unknown${routerStatus.executing ? `, ${routerStatus.executing} interrupted` : ""}. Local status is not proof of router state.`}</p>}
+            </div>
           </section>
           <section className="panel backup-panel">
             <div className="panel-heading">
