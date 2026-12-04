@@ -84,6 +84,7 @@ export default function App() {
   const [routerPassword, setRouterPassword] = useState("");
   const [routerBusy, setRouterBusy] = useState(false);
   const [routerNotice, setRouterNotice] = useState("");
+  const [expired, setExpired] = useState<{ code: string; reason: string }[] | null>(null);
   const [pushSummary, setPushSummary] = useState<PushSummary | null>(null);
   const [routerStatus, setRouterStatus] = useState<RouterStatus | null>(null);
   const copy = t(language);
@@ -330,6 +331,22 @@ export default function App() {
     } catch (error) {
       setPortalNotice(String(error));
     }
+  }
+
+  async function cleanupAction(kind: "scan" | "remove") {
+    if (!isTauri()) { setRouterNotice("Run the desktop app to clean up the router."); return; }
+    setRouterBusy(true); setRouterNotice("");
+    try {
+      if (kind === "scan") {
+        const found = await invoke<{ code: string; reason: string }[]>("scan_expired_on_router", { password: routerPassword });
+        setExpired(found);
+        setRouterNotice(found.length ? `${found.length} used-up voucher(s) found. Nothing has been removed yet.` : "No used-up vouchers found on the router.");
+      } else if (expired?.length) {
+        const r = await invoke<{ removed: number; skippedNotExpired: number; failed: number; stopped?: string }>("remove_expired_from_router", { codes: expired.map(e => e.code), password: routerPassword });
+        setExpired(null);
+        setRouterNotice(`Removed ${r.removed}, skipped ${r.skippedNotExpired}, failed ${r.failed}.${r.stopped ? ` ${r.stopped}` : ""}`);
+      }
+    } catch (error) { setRouterNotice(String(error)); } finally { setRouterBusy(false); }
   }
 
   async function downloadRsc() {
@@ -685,6 +702,12 @@ export default function App() {
               </div>
               <button type="button" className="primary-button" disabled={routerBusy || !rscBatchId} onClick={() => void routerAction("push")}>Push selected batch to router</button>
               <p className="helper">Connects over HTTPS only (REST API, RouterOS 7) and trusts only the certificate with this fingerprint. Each user is read back to verify. If the connection drops mid-write the voucher is marked unknown; run the push again to reconcile. Use a router account with only the permissions it needs.</p>
+              <div className="inventory-toolbar">
+                <button type="button" className="primary-button" disabled={routerBusy} onClick={() => void cleanupAction("scan")}>Scan for used-up vouchers</button>
+                <button type="button" className="primary-button" disabled={routerBusy || !expired?.length} onClick={() => { if (window.confirm(`Remove ${expired?.length} used-up voucher(s) from the router? They will be marked expired here. Sales records are kept.`)) void cleanupAction("remove"); }}>Remove from router</button>
+              </div>
+              {expired && expired.length > 0 && <p className="helper">{expired.slice(0, 30).map(e => `${e.code} (${e.reason})`).join(", ")}{expired.length > 30 ? ` … and ${expired.length - 30} more` : ""}</p>}
+              <p className="helper">Cleanup only touches router users that match a voucher in this app and have reached their time or data limit. It runs when you press it; the app does not clean in the background. Not yet tested on a real router.</p>
               {routerNotice && <p className="notice">{routerNotice}</p>}
               {pushSummary && <p className="notice">{`Created ${pushSummary.created}, already on router ${pushSummary.alreadyPresent}, failed ${pushSummary.failed}, unknown ${pushSummary.unknown}, not attempted ${pushSummary.notAttempted}.`}{pushSummary.stopped ? ` ${pushSummary.stopped}` : ""}</p>}
               {routerStatus && (routerStatus.confirmed + routerStatus.failed + routerStatus.unknown + routerStatus.executing > 0) && <p className="helper">{`Router state for this batch: ${routerStatus.confirmed} confirmed, ${routerStatus.failed} failed, ${routerStatus.unknown} unknown${routerStatus.executing ? `, ${routerStatus.executing} interrupted` : ""}. Local status is not proof of router state.`}</p>}

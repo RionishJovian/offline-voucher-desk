@@ -298,6 +298,33 @@ async fn upload_portal_to_router(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn scan_expired_on_router(
+    app: tauri::AppHandle,
+    password: String,
+) -> Result<Vec<router::cleanup::Candidate>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let transport = router_transport(&app, &password)?;
+        router::cleanup::scan(&transport, &db::database_path(&app)?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn remove_expired_from_router(
+    app: tauri::AppHandle,
+    codes: Vec<String>,
+    password: String,
+) -> Result<router::cleanup::CleanupSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let transport = router_transport(&app, &password)?;
+        router::cleanup::delete(&transport, &db::database_path(&app)?, &codes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -331,7 +358,9 @@ pub fn run() {
             get_portal_settings,
             save_portal_settings,
             export_portal_page,
-            upload_portal_to_router
+            upload_portal_to_router,
+            scan_expired_on_router,
+            remove_expired_from_router
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");
