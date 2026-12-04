@@ -85,6 +85,9 @@ export default function App() {
   const [routerBusy, setRouterBusy] = useState(false);
   const [routerNotice, setRouterNotice] = useState("");
   const [expired, setExpired] = useState<{ code: string; reason: string }[] | null>(null);
+  const [hs, setHs] = useState({ name: "ovd-hotspot", interface: "", gatewayCidr: "10.5.50.1/24", dnsServers: "1.1.1.1,8.8.8.8", masquerade: true });
+  const [hsPlan, setHsPlan] = useState<{ description: string }[] | null>(null);
+  useEffect(() => setHsPlan(null), [hs]);
   const [pushSummary, setPushSummary] = useState<PushSummary | null>(null);
   const [routerStatus, setRouterStatus] = useState<RouterStatus | null>(null);
   const copy = t(language);
@@ -347,6 +350,21 @@ export default function App() {
         setRouterNotice(`Removed ${r.removed}, skipped ${r.skippedNotExpired}, failed ${r.failed}.${r.stopped ? ` ${r.stopped}` : ""}`);
       }
     } catch (error) { setRouterNotice(String(error)); } finally { setRouterBusy(false); }
+  }
+
+  async function hotspotAction(kind: "plan" | "apply") {
+    if (!isTauri()) { setRouterNotice("Run the desktop app to set up the HotSpot."); return; }
+    setRouterBusy(true); setRouterNotice("");
+    try {
+      if (kind === "plan") {
+        setHsPlan(await invoke<{ description: string }[]>("plan_hotspot_setup", { input: hs, password: routerPassword }));
+        setRouterNotice("Review the steps below. Nothing has been changed yet.");
+      } else {
+        const r = await invoke<{ created: number; rolledBack: number; error?: string }>("apply_hotspot_setup", { input: hs, password: routerPassword });
+        setHsPlan(null);
+        setRouterNotice(r.error ? `Setup stopped: ${r.error}` : `HotSpot created (${r.created} items). Next: upload the login page, then push vouchers.`);
+      }
+    } catch (error) { setRouterNotice(String(error)); setHsPlan(null); } finally { setRouterBusy(false); }
   }
 
   async function downloadRsc() {
@@ -707,6 +725,21 @@ export default function App() {
                 <button type="button" className="primary-button" disabled={routerBusy || !expired?.length} onClick={() => { if (window.confirm(`Remove ${expired?.length} used-up voucher(s) from the router? They will be marked expired here. Sales records are kept.`)) void cleanupAction("remove"); }}>Remove from router</button>
               </div>
               {expired && expired.length > 0 && <p className="helper">{expired.slice(0, 30).map(e => `${e.code} (${e.reason})`).join(", ")}{expired.length > 30 ? ` … and ${expired.length - 30} more` : ""}</p>}
+              <div className="inventory-toolbar">
+                <input placeholder="Name" value={hs.name} onChange={e => setHs({ ...hs, name: e.target.value })} aria-label="HotSpot name" />
+                <input placeholder="LAN interface (e.g. bridge-lan)" value={hs.interface} onChange={e => setHs({ ...hs, interface: e.target.value })} aria-label="HotSpot interface" />
+              </div>
+              <div className="inventory-toolbar">
+                <input placeholder="Router address, first host (10.5.50.1/24)" value={hs.gatewayCidr} onChange={e => setHs({ ...hs, gatewayCidr: e.target.value })} aria-label="HotSpot gateway address" />
+                <input placeholder="DNS servers" value={hs.dnsServers} onChange={e => setHs({ ...hs, dnsServers: e.target.value })} aria-label="DNS servers" />
+              </div>
+              <label className="helper"><input type="checkbox" checked={hs.masquerade} onChange={e => setHs({ ...hs, masquerade: e.target.checked })} /> Add a masquerade rule so these clients reach the internet</label>
+              <div className="inventory-toolbar">
+                <button type="button" className="primary-button" disabled={routerBusy} onClick={() => void hotspotAction("plan")}>Preview HotSpot setup</button>
+                <button type="button" className="primary-button" disabled={routerBusy || !hsPlan} onClick={() => { if (window.confirm(`Create the HotSpot on "${hs.interface}"? This changes the router and clients on that interface will see the login page. Do not use your WAN or management interface.`)) void hotspotAction("apply"); }}>Create on router</button>
+              </div>
+              {hsPlan && <ol className="helper">{hsPlan.map((st, n) => <li key={n}>{st.description}</li>)}</ol>}
+              <p className="helper">Setup only adds new items (tagged offline-voucher-desk) and refuses if the interface already has a HotSpot or the network overlaps one the router uses. If a step is refused, what it created is removed. Edit the fields after previewing and preview again before creating. Not yet tested on a real router.</p>
               <p className="helper">Cleanup only touches router users that match a voucher in this app and have reached their time or data limit. It runs when you press it; the app does not clean in the background. Not yet tested on a real router.</p>
               {routerNotice && <p className="notice">{routerNotice}</p>}
               {pushSummary && <p className="notice">{`Created ${pushSummary.created}, already on router ${pushSummary.alreadyPresent}, failed ${pushSummary.failed}, unknown ${pushSummary.unknown}, not attempted ${pushSummary.notAttempted}.`}{pushSummary.stopped ? ` ${pushSummary.stopped}` : ""}</p>}

@@ -1,4 +1,5 @@
 pub mod cleanup;
+pub mod hotspot_setup;
 pub mod pin;
 pub mod portal_upload;
 pub mod push;

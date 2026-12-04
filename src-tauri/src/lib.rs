@@ -325,6 +325,32 @@ async fn remove_expired_from_router(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn plan_hotspot_setup(
+    app: tauri::AppHandle,
+    input: router::hotspot_setup::SetupInput,
+    password: String,
+) -> Result<Vec<router::hotspot_setup::Step>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        router::hotspot_setup::plan(&router_transport(&app, &password)?, &input)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn apply_hotspot_setup(
+    app: tauri::AppHandle,
+    input: router::hotspot_setup::SetupInput,
+    password: String,
+) -> Result<router::hotspot_setup::ApplyResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        router::hotspot_setup::apply(&router_transport(&app, &password)?, &input)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -360,7 +386,9 @@ pub fn run() {
             export_portal_page,
             upload_portal_to_router,
             scan_expired_on_router,
-            remove_expired_from_router
+            remove_expired_from_router,
+            plan_hotspot_setup,
+            apply_hotspot_setup
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");
