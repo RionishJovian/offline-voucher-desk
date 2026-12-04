@@ -10,7 +10,7 @@ pub fn database_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 // Versions 3 and 4 match rows already written by earlier builds. Both steps are
 // idempotent, so databases (and restored backups) of any age converge on them.
-const LATEST_VERSION: i64 = 5;
+const LATEST_VERSION: i64 = 6;
 
 const BASE_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
             version INTEGER PRIMARY KEY,
@@ -101,11 +101,26 @@ fn migrate_code_nocase_unique(tx: &Connection) -> Result<()> {
     )
 }
 
+// Durable journal of router writes: prepared/executing/confirmed/failed/unknown per voucher.
+fn migrate_router_operations(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS router_operations (
+            batch_id TEXT NOT NULL REFERENCES voucher_batches(id) ON DELETE RESTRICT,
+            voucher_code TEXT NOT NULL REFERENCES vouchers(code) ON DELETE RESTRICT,
+            state TEXT NOT NULL CHECK(state IN ('executing','confirmed','failed','unknown')),
+            detail TEXT,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (batch_id, voucher_code)
+        );",
+    )
+}
+
 type Migration = (i64, fn(&Connection) -> Result<()>);
 const MIGRATIONS: &[Migration] = &[
     (3, migrate_base),
     (4, migrate_batch_plan_id),
     (5, migrate_code_nocase_unique),
+    (6, migrate_router_operations),
 ];
 
 pub fn initialize(path: &Path) -> Result<()> {
@@ -164,7 +179,7 @@ mod tests {
         let n: i64 = c
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(n, 3);
+        assert_eq!(n, 4);
         c.execute_batch(
             "INSERT INTO voucher_batches(id,name,created_at,voucher_count) VALUES('b','b','t',1);
              INSERT INTO vouchers(code,batch_id,created_at) VALUES('AB2CD3','b','t');",

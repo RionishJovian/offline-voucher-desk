@@ -2,6 +2,7 @@ mod backup;
 mod db;
 mod legacy_import;
 mod plans;
+mod router;
 mod rsc;
 mod sales;
 mod vouchers;
@@ -132,6 +133,117 @@ fn export_batch_rsc(app: tauri::AppHandle, batch_id: String) -> Result<String, S
     rsc::export_rsc(&path, &batch_id)
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct RouterSettings {
+    host: String,
+    username: String,
+    fingerprint: String,
+}
+
+fn read_setting(conn: &rusqlite::Connection, key: &str) -> String {
+    conn.query_row(
+        "SELECT value FROM app_settings WHERE key = ?1",
+        [key],
+        |r| r.get(0),
+    )
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_router_settings(app: tauri::AppHandle) -> Result<RouterSettings, String> {
+    let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+    Ok(RouterSettings {
+        host: read_setting(&conn, "router.host"),
+        username: read_setting(&conn, "router.username"),
+        fingerprint: read_setting(&conn, "router.fingerprint"),
+    })
+}
+
+/// Stores only non-secret connection metadata. The password is never saved.
+#[tauri::command]
+fn save_router_settings(app: tauri::AppHandle, settings: RouterSettings) -> Result<(), String> {
+    router::rest::RestTransport::new(
+        &settings.host,
+        &settings.username,
+        "x",
+        &settings.fingerprint,
+    )?;
+    let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+    for (key, value) in [
+        ("router.host", &settings.host),
+        ("router.username", &settings.username),
+        ("router.fingerprint", &settings.fingerprint),
+    ] {
+        conn.execute(
+            "INSERT INTO app_settings(key, value) VALUES(?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [key, value.trim()],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn router_transport(
+    app: &tauri::AppHandle,
+    password: &str,
+) -> Result<router::rest::RestTransport, String> {
+    let path = db::database_path(app)?;
+    let conn = rusqlite::Connection::open(path).map_err(|e| e.to_string())?;
+    router::rest::RestTransport::new(
+        &read_setting(&conn, "router.host"),
+        &read_setting(&conn, "router.username"),
+        password,
+        &read_setting(&conn, "router.fingerprint"),
+    )
+}
+
+#[tauri::command]
+async fn test_router_connection(app: tauri::AppHandle, password: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use router::RouterTransport;
+        let transport = router_transport(&app, &password)?;
+        let identity = transport
+            .request("GET", "/rest/system/identity", None)
+            .map_err(|e| e.to_string())?;
+        let resource = transport
+            .request("GET", "/rest/system/resource", None)
+            .map_err(|e| e.to_string())?;
+        Ok(format!(
+            "Connected to {} (RouterOS {}, {})",
+            identity["name"].as_str().unwrap_or("router"),
+            resource["version"].as_str().unwrap_or("?"),
+            resource["board-name"].as_str().unwrap_or("?")
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn push_batch_to_router(
+    app: tauri::AppHandle,
+    batch_id: String,
+    password: String,
+) -> Result<router::push::PushSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = db::database_path(&app)?;
+        let transport = router_transport(&app, &password)?;
+        router::push::push_batch(&transport, &path, &batch_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn router_batch_status(
+    app: tauri::AppHandle,
+    batch_id: String,
+) -> Result<router::push::BatchRouterStatus, String> {
+    router::push::batch_status(&db::database_path(&app)?, &batch_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -156,7 +268,12 @@ pub fn run() {
             get_sales_report,
             get_sale_receipt,
             list_batches,
-            export_batch_rsc
+            export_batch_rsc,
+            get_router_settings,
+            save_router_settings,
+            test_router_connection,
+            push_batch_to_router,
+            router_batch_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");
