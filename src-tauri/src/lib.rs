@@ -2,6 +2,7 @@ mod backup;
 mod db;
 mod legacy_import;
 mod plans;
+mod rsc;
 mod sales;
 mod vouchers;
 
@@ -119,6 +120,18 @@ fn get_sale_receipt(app: tauri::AppHandle, sale_id: String) -> Result<sales::Sal
     sales::get_sale_receipt(&path, sale_id).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn list_batches(app: tauri::AppHandle) -> Result<Vec<rsc::BatchSummary>, String> {
+    let path = db::database_path(&app)?;
+    rsc::list_batches(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn export_batch_rsc(app: tauri::AppHandle, batch_id: String) -> Result<String, String> {
+    let path = db::database_path(&app)?;
+    rsc::export_rsc(&path, &batch_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -141,7 +154,9 @@ pub fn run() {
             create_sale,
             get_sales_overview,
             get_sales_report,
-            get_sale_receipt
+            get_sale_receipt,
+            list_batches,
+            export_batch_rsc
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");
