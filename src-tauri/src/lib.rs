@@ -2,6 +2,7 @@ mod backup;
 mod db;
 mod legacy_import;
 mod plans;
+mod portal;
 mod router;
 mod rsc;
 mod sales;
@@ -244,6 +245,113 @@ fn router_batch_status(
     router::push::batch_status(&db::database_path(&app)?, &batch_id)
 }
 
+#[tauri::command]
+fn get_portal_settings(app: tauri::AppHandle) -> Result<portal::PortalSettings, String> {
+    let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+    Ok(serde_json::from_str(&read_setting(&conn, "portal.settings")).unwrap_or_default())
+}
+
+#[tauri::command]
+fn save_portal_settings(
+    app: tauri::AppHandle,
+    settings: portal::PortalSettings,
+) -> Result<portal::PortalSettings, String> {
+    let clean = portal::validate(&settings)?;
+    let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO app_settings(key, value) VALUES('portal.settings', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [serde_json::to_string(&clean).map_err(|e| e.to_string())?],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(clean)
+}
+
+/// `preview` false: login.html for the router; true: standalone design preview.
+#[tauri::command]
+fn export_portal_page(settings: portal::PortalSettings, preview: bool) -> Result<String, String> {
+    portal::render(&settings, preview)
+}
+
+#[tauri::command]
+async fn upload_portal_to_router(
+    app: tauri::AppHandle,
+    settings: portal::PortalSettings,
+    password: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let html = portal::render(&settings, false)?;
+        let transport = router_transport(&app, &password)?;
+        let up = router::portal_upload::upload_login(&transport, &html)?;
+        if let Some(old) = up.previous {
+            let conn =
+                rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+            conn.execute(
+                "INSERT INTO app_settings(key, value) VALUES('portal.router_backup', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [old],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(format!("Uploaded and verified {} on the router.", up.path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn scan_expired_on_router(
+    app: tauri::AppHandle,
+    password: String,
+) -> Result<Vec<router::cleanup::Candidate>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let transport = router_transport(&app, &password)?;
+        router::cleanup::scan(&transport, &db::database_path(&app)?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn remove_expired_from_router(
+    app: tauri::AppHandle,
+    codes: Vec<String>,
+    password: String,
+) -> Result<router::cleanup::CleanupSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let transport = router_transport(&app, &password)?;
+        router::cleanup::delete(&transport, &db::database_path(&app)?, &codes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn plan_hotspot_setup(
+    app: tauri::AppHandle,
+    input: router::hotspot_setup::SetupInput,
+    password: String,
+) -> Result<Vec<router::hotspot_setup::Step>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        router::hotspot_setup::plan(&router_transport(&app, &password)?, &input)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn apply_hotspot_setup(
+    app: tauri::AppHandle,
+    input: router::hotspot_setup::SetupInput,
+    password: String,
+) -> Result<router::hotspot_setup::ApplyResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        router::hotspot_setup::apply(&router_transport(&app, &password)?, &input)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -273,7 +381,15 @@ pub fn run() {
             save_router_settings,
             test_router_connection,
             push_batch_to_router,
-            router_batch_status
+            router_batch_status,
+            get_portal_settings,
+            save_portal_settings,
+            export_portal_page,
+            upload_portal_to_router,
+            scan_expired_on_router,
+            remove_expired_from_router,
+            plan_hotspot_setup,
+            apply_hotspot_setup
         ])
         .run(tauri::generate_context!())
         .expect("error while running Offline Voucher Desk");

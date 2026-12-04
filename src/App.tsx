@@ -12,6 +12,7 @@ type BatchResult = { batchId: string; batchName: string; planId: string; count: 
 type BatchSummary = { id: string; name: string; planName: string | null; voucherCount: number; createdAt: string };
 type PushSummary = { total: number; created: number; alreadyPresent: number; failed: number; unknown: number; notAttempted: number; stopped: string | null };
 type RouterStatus = { confirmed: number; failed: number; unknown: number; executing: number };
+type PortalSettings = { business: string; wifiName: string; support: string; infoLines: string[]; language: "en" | "my" | "both" };
 type PlanType = "standard" | "vip" | "staff";
 type SaleReceipt = { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string; note: string | null; items: { voucherCode: string; unitPrice: number; batchName: string; planName: string | null }[] };
 type SalesReport = { startDate: string; endDate: string; salesCount: number; voucherCount: number; revenue: number; daily: { period: string; salesCount: number; voucherCount: number; revenue: number }[]; payments: { paymentMethod: string; salesCount: number; revenue: number }[] };
@@ -74,12 +75,19 @@ export default function App() {
   const [batches, setBatches] = useState<BatchSummary[]>([]);
   const [rscBatchId, setRscBatchId] = useState("");
   const [rscNotice, setRscNotice] = useState("");
+  const [portal, setPortal] = useState<PortalSettings>({ business: "Guest Wi-Fi", wifiName: "", support: "", infoLines: [], language: "both" });
+  const [portalInfoText, setPortalInfoText] = useState("");
+  const [portalNotice, setPortalNotice] = useState("");
   const [routerHost, setRouterHost] = useState("");
   const [routerUser, setRouterUser] = useState("");
   const [routerFingerprint, setRouterFingerprint] = useState("");
   const [routerPassword, setRouterPassword] = useState("");
   const [routerBusy, setRouterBusy] = useState(false);
   const [routerNotice, setRouterNotice] = useState("");
+  const [expired, setExpired] = useState<{ code: string; reason: string }[] | null>(null);
+  const [hs, setHs] = useState({ name: "ovd-hotspot", interface: "", gatewayCidr: "10.5.50.1/24", dnsServers: "1.1.1.1,8.8.8.8", masquerade: true });
+  const [hsPlan, setHsPlan] = useState<{ description: string }[] | null>(null);
+  useEffect(() => setHsPlan(null), [hs]);
   const [pushSummary, setPushSummary] = useState<PushSummary | null>(null);
   const [routerStatus, setRouterStatus] = useState<RouterStatus | null>(null);
   const copy = t(language);
@@ -110,6 +118,12 @@ export default function App() {
     if (!isTauri()) return;
     invoke<{ host: string; username: string; fingerprint: string }>("get_router_settings")
       .then(r => { setRouterHost(r.host); setRouterUser(r.username); setRouterFingerprint(r.fingerprint); })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    invoke<PortalSettings>("get_portal_settings")
+      .then(p => { setPortal(p); setPortalInfoText(p.infoLines.join("\n")); })
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -290,6 +304,67 @@ export default function App() {
     header.set(salt, 8);
     header.set(nonce, 24);
     return header;
+  }
+
+  function currentPortal(): PortalSettings {
+    return { ...portal, infoLines: portalInfoText.split("\n").map(l => l.trim()).filter(Boolean) };
+  }
+
+  async function portalAction(kind: "save" | "login" | "preview" | "upload") {
+    if (!isTauri()) { setPortalNotice("Run the desktop app to export portal pages."); return; }
+    try {
+      const saved = await invoke<PortalSettings>("save_portal_settings", { settings: currentPortal() });
+      setPortal(saved); setPortalInfoText(saved.infoLines.join("\n"));
+      if (kind === "save") { setPortalNotice("Portal details saved."); return; }
+      if (kind === "upload") {
+        setPortalNotice("Uploading…");
+        setPortalNotice(await invoke<string>("upload_portal_to_router", { settings: saved, password: routerPassword }));
+        return;
+      }
+      const page = await invoke<string>("export_portal_page", { settings: saved, preview: kind === "preview" });
+      const url = URL.createObjectURL(new Blob([page], { type: "text/html" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = kind === "preview" ? "preview.html" : "login.html";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setPortalNotice(kind === "preview"
+        ? "preview.html saved. Open it in a browser to review the design; it does not connect to a router."
+        : "login.html saved. Back up the router's HotSpot HTML folder first, then upload this file and keep the router's md5.js.");
+    } catch (error) {
+      setPortalNotice(String(error));
+    }
+  }
+
+  async function cleanupAction(kind: "scan" | "remove") {
+    if (!isTauri()) { setRouterNotice("Run the desktop app to clean up the router."); return; }
+    setRouterBusy(true); setRouterNotice("");
+    try {
+      if (kind === "scan") {
+        const found = await invoke<{ code: string; reason: string }[]>("scan_expired_on_router", { password: routerPassword });
+        setExpired(found);
+        setRouterNotice(found.length ? `${found.length} used-up voucher(s) found. Nothing has been removed yet.` : "No used-up vouchers found on the router.");
+      } else if (expired?.length) {
+        const r = await invoke<{ removed: number; skippedNotExpired: number; failed: number; stopped?: string }>("remove_expired_from_router", { codes: expired.map(e => e.code), password: routerPassword });
+        setExpired(null);
+        setRouterNotice(`Removed ${r.removed}, skipped ${r.skippedNotExpired}, failed ${r.failed}.${r.stopped ? ` ${r.stopped}` : ""}`);
+      }
+    } catch (error) { setRouterNotice(String(error)); } finally { setRouterBusy(false); }
+  }
+
+  async function hotspotAction(kind: "plan" | "apply") {
+    if (!isTauri()) { setRouterNotice("Run the desktop app to set up the HotSpot."); return; }
+    setRouterBusy(true); setRouterNotice("");
+    try {
+      if (kind === "plan") {
+        setHsPlan(await invoke<{ description: string }[]>("plan_hotspot_setup", { input: hs, password: routerPassword }));
+        setRouterNotice("Review the steps below. Nothing has been changed yet.");
+      } else {
+        const r = await invoke<{ created: number; rolledBack: number; error?: string }>("apply_hotspot_setup", { input: hs, password: routerPassword });
+        setHsPlan(null);
+        setRouterNotice(r.error ? `Setup stopped: ${r.error}` : `HotSpot created (${r.created} items). Next: upload the login page, then push vouchers.`);
+      }
+    } catch (error) { setRouterNotice(String(error)); setHsPlan(null); } finally { setRouterBusy(false); }
   }
 
   async function downloadRsc() {
@@ -645,10 +720,55 @@ export default function App() {
               </div>
               <button type="button" className="primary-button" disabled={routerBusy || !rscBatchId} onClick={() => void routerAction("push")}>Push selected batch to router</button>
               <p className="helper">Connects over HTTPS only (REST API, RouterOS 7) and trusts only the certificate with this fingerprint. Each user is read back to verify. If the connection drops mid-write the voucher is marked unknown; run the push again to reconcile. Use a router account with only the permissions it needs.</p>
+              <div className="inventory-toolbar">
+                <button type="button" className="primary-button" disabled={routerBusy} onClick={() => void cleanupAction("scan")}>Scan for used-up vouchers</button>
+                <button type="button" className="primary-button" disabled={routerBusy || !expired?.length} onClick={() => { if (window.confirm(`Remove ${expired?.length} used-up voucher(s) from the router? They will be marked expired here. Sales records are kept.`)) void cleanupAction("remove"); }}>Remove from router</button>
+              </div>
+              {expired && expired.length > 0 && <p className="helper">{expired.slice(0, 30).map(e => `${e.code} (${e.reason})`).join(", ")}{expired.length > 30 ? ` … and ${expired.length - 30} more` : ""}</p>}
+              <div className="inventory-toolbar">
+                <input placeholder="Name" value={hs.name} onChange={e => setHs({ ...hs, name: e.target.value })} aria-label="HotSpot name" />
+                <input placeholder="LAN interface (e.g. bridge-lan)" value={hs.interface} onChange={e => setHs({ ...hs, interface: e.target.value })} aria-label="HotSpot interface" />
+              </div>
+              <div className="inventory-toolbar">
+                <input placeholder="Router address, first host (10.5.50.1/24)" value={hs.gatewayCidr} onChange={e => setHs({ ...hs, gatewayCidr: e.target.value })} aria-label="HotSpot gateway address" />
+                <input placeholder="DNS servers" value={hs.dnsServers} onChange={e => setHs({ ...hs, dnsServers: e.target.value })} aria-label="DNS servers" />
+              </div>
+              <label className="helper"><input type="checkbox" checked={hs.masquerade} onChange={e => setHs({ ...hs, masquerade: e.target.checked })} /> Add a masquerade rule so these clients reach the internet</label>
+              <div className="inventory-toolbar">
+                <button type="button" className="primary-button" disabled={routerBusy} onClick={() => void hotspotAction("plan")}>Preview HotSpot setup</button>
+                <button type="button" className="primary-button" disabled={routerBusy || !hsPlan} onClick={() => { if (window.confirm(`Create the HotSpot on "${hs.interface}"? This changes the router and clients on that interface will see the login page. Do not use your WAN or management interface.`)) void hotspotAction("apply"); }}>Create on router</button>
+              </div>
+              {hsPlan && <ol className="helper">{hsPlan.map((st, n) => <li key={n}>{st.description}</li>)}</ol>}
+              <p className="helper">Setup only adds new items (tagged offline-voucher-desk) and refuses if the interface already has a HotSpot or the network overlaps one the router uses. If a step is refused, what it created is removed. Edit the fields after previewing and preview again before creating. Not yet tested on a real router.</p>
+              <p className="helper">Cleanup only touches router users that match a voucher in this app and have reached their time or data limit. It runs when you press it; the app does not clean in the background. Not yet tested on a real router.</p>
               {routerNotice && <p className="notice">{routerNotice}</p>}
               {pushSummary && <p className="notice">{`Created ${pushSummary.created}, already on router ${pushSummary.alreadyPresent}, failed ${pushSummary.failed}, unknown ${pushSummary.unknown}, not attempted ${pushSummary.notAttempted}.`}{pushSummary.stopped ? ` ${pushSummary.stopped}` : ""}</p>}
               {routerStatus && (routerStatus.confirmed + routerStatus.failed + routerStatus.unknown + routerStatus.executing > 0) && <p className="helper">{`Router state for this batch: ${routerStatus.confirmed} confirmed, ${routerStatus.failed} failed, ${routerStatus.unknown} unknown${routerStatus.executing ? `, ${routerStatus.executing} interrupted` : ""}. Local status is not proof of router state.`}</p>}
             </div>
+          </section>
+          <section className="panel portal-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">CAPTIVE PORTAL</div><h2>{my ? "Login စာမျက်နှာ" : "HotSpot login page"}</h2></div>
+            </div>
+            <div className="inventory-toolbar">
+              <input placeholder="Business name" maxLength={60} value={portal.business} onChange={e => setPortal({ ...portal, business: e.target.value })} aria-label="Business name" />
+              <input placeholder="Wi-Fi name (optional)" maxLength={60} value={portal.wifiName} onChange={e => setPortal({ ...portal, wifiName: e.target.value })} aria-label="Wi-Fi name" />
+            </div>
+            <div className="inventory-toolbar">
+              <input placeholder="Support contact (optional)" maxLength={80} value={portal.support} onChange={e => setPortal({ ...portal, support: e.target.value })} aria-label="Support contact" />
+              <select value={portal.language} onChange={e => setPortal({ ...portal, language: e.target.value as PortalSettings["language"] })} aria-label="Portal language">
+                <option value="both">English + Burmese</option><option value="en">English</option><option value="my">Burmese</option>
+              </select>
+            </div>
+            <textarea rows={4} placeholder="Information lines, one per line (max 5). Only state rules you have verified on your router." value={portalInfoText} onChange={e => setPortalInfoText(e.target.value)} aria-label="Information lines" style={{ width: "100%", padding: 10, font: "inherit", fontSize: 12, border: "1px solid #dfe6de", borderRadius: 8 }} />
+            <div className="inventory-toolbar">
+              <button type="button" className="primary-button" onClick={() => void portalAction("preview")}>Download preview.html</button>
+              <button type="button" className="primary-button" onClick={() => void portalAction("login")}>Download login.html</button>
+            </div>
+            <button type="button" className="primary-button" onClick={() => void portalAction("upload")}>Upload login.html to router</button>
+            <button type="button" className="primary-button" onClick={() => void portalAction("save")}>Save details</button>
+            <p className="helper">Upload login.html to the router's HotSpot HTML folder (back it up first) and keep the router's own md5.js. The background image is built into the page. The page turns the typed code to capital letters before login. Burmese wording should be reviewed by a native speaker. Upload uses the connection above (enter the password there); it only replaces an existing login.html, so run the router's HotSpot setup first. If the old page was not made by this app, its copy is kept in the app. Not yet tested on a real router.</p>
+            {portalNotice && <p className="notice">{portalNotice}</p>}
           </section>
           <section className="panel backup-panel">
             <div className="panel-heading">

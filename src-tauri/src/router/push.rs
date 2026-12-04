@@ -34,7 +34,7 @@ pub struct BatchRouterStatus {
 }
 
 /// RouterOS prints durations like "1w", "1w2d3h", "7d", "00:30:00".
-fn parse_ros_time(text: &str) -> Option<i64> {
+pub(super) fn parse_ros_time(text: &str) -> Option<i64> {
     if text.contains(':') {
         let mut parts = text.split(':').map(|p| p.parse::<i64>().ok());
         let (h, m, s) = (parts.next()??, parts.next()??, parts.next()??);
