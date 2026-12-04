@@ -130,6 +130,11 @@ pub fn restore_snapshot(path: &Path, bytes: &[u8]) -> Result<(), String> {
         let _ = fs::remove_file(&temporary);
         return Err(format!("Could not stage the restored database: {error}"));
     }
+    // Bring older backups up to the current schema before they replace the live DB.
+    if let Err(error) = crate::db::initialize(&temporary) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not upgrade the restored database: {error}"));
+    }
 
     if path.exists() {
         if let Err(error) = fs::rename(path, &previous) {
@@ -191,5 +196,30 @@ mod tests {
         assert_eq!(fs::metadata(&live).unwrap().len(), original_len);
         validate_database(&live).unwrap();
         let _ = fs::remove_file(live);
+    }
+
+    #[test]
+    fn restored_pre_plan_id_backup_is_migrated() {
+        let old = temp_path("old");
+        let live = temp_path("live2");
+        {
+            let c = Connection::open(&old).unwrap();
+            c.execute_batch(
+                "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+                 CREATE TABLE voucher_plans(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, plan_type TEXT NOT NULL, duration_days INTEGER, download_limit_bytes INTEGER, upload_limit_bytes INTEGER, device_limit INTEGER NOT NULL, throttle_kbps INTEGER, created_at TEXT NOT NULL);
+                 CREATE TABLE voucher_batches(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, voucher_count INTEGER NOT NULL);
+                 CREATE TABLE vouchers(code TEXT PRIMARY KEY, batch_id TEXT NOT NULL REFERENCES voucher_batches(id), created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'available');
+                 CREATE TABLE sales(id TEXT PRIMARY KEY, sold_at TEXT NOT NULL, total_amount INTEGER NOT NULL, payment_method TEXT NOT NULL, note TEXT);
+                 CREATE TABLE sale_items(id TEXT PRIMARY KEY, sale_id TEXT NOT NULL REFERENCES sales(id), voucher_code TEXT NOT NULL UNIQUE REFERENCES vouchers(code), unit_price INTEGER NOT NULL);
+                 CREATE TABLE voucher_events(id TEXT PRIMARY KEY, voucher_code TEXT NOT NULL REFERENCES vouchers(code), previous_status TEXT, new_status TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL);",
+            )
+            .unwrap();
+        }
+        let bytes = fs::read(&old).unwrap();
+        restore_snapshot(&live, &bytes).unwrap();
+        crate::vouchers::list_vouchers(&live, None, None, 10).unwrap();
+        for p in [old, live] {
+            let _ = fs::remove_file(p);
+        }
     }
 }
