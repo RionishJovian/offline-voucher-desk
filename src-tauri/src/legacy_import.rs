@@ -18,7 +18,7 @@ struct LegacyBackup {
     layout: LegacyLayout,
 }
 
-#[derive(Debug, Deserialize, Default)]
+#[derive(Debug, Deserialize, Serialize, Default)]
 struct LegacyLayout {
     #[serde(default)]
     business: String,
@@ -156,10 +156,7 @@ fn validate_backup(backup: &LegacyBackup) -> Result<(), String> {
     Ok(())
 }
 
-fn analyze(
-    connection: &Connection,
-    backup: &LegacyBackup,
-) -> Result<LegacyImportPreview, String> {
+fn analyze(connection: &Connection, backup: &LegacyBackup) -> Result<LegacyImportPreview, String> {
     let mut importable_batches = 0usize;
     let mut already_imported_batches = 0usize;
 
@@ -229,10 +226,7 @@ pub fn preview(path: &Path, json: &str) -> Result<LegacyImportPreview, String> {
     analyze(&connection, &backup)
 }
 
-fn plan_for_batch(
-    transaction: &Transaction<'_>,
-    batch: &LegacyBatch,
-) -> Result<String, String> {
+fn plan_for_batch(transaction: &Transaction<'_>, batch: &LegacyBatch) -> Result<String, String> {
     let label: String = batch.plan.chars().take(50).collect();
     let name = format!("Legacy: {label}");
     let existing: Option<String> = transaction
@@ -436,7 +430,11 @@ mod tests {
 
         let connection = Connection::open(&database).unwrap();
         let status: String = connection
-            .query_row("SELECT status FROM vouchers WHERE code='009876'", [], |row| row.get(0))
+            .query_row(
+                "SELECT status FROM vouchers WHERE code='009876'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         assert_eq!(status, "disabled");
         let metadata: String = connection
@@ -448,7 +446,11 @@ mod tests {
             .unwrap();
         assert!(metadata.contains("1024"));
         let layout: String = connection
-            .query_row("SELECT value FROM app_settings WHERE key='legacy_layout'", [], |row| row.get(0))
+            .query_row(
+                "SELECT value FROM app_settings WHERE key='legacy_layout'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         assert!(layout.contains("Shop"));
         let _ = fs::remove_file(database);
