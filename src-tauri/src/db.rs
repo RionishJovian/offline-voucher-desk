@@ -10,7 +10,7 @@ pub fn database_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 // Versions 3 and 4 match rows already written by earlier builds. Both steps are
 // idempotent, so databases (and restored backups) of any age converge on them.
-const LATEST_VERSION: i64 = 4;
+const LATEST_VERSION: i64 = 5;
 
 const BASE_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
             version INTEGER PRIMARY KEY,
@@ -94,8 +94,19 @@ fn migrate_batch_plan_id(tx: &Connection) -> Result<()> {
     Ok(())
 }
 
+// Codes must stay unique ignoring case, so case-insensitive matching is never ambiguous.
+fn migrate_code_nocase_unique(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_vouchers_code_nocase ON vouchers(code COLLATE NOCASE);",
+    )
+}
+
 type Migration = (i64, fn(&Connection) -> Result<()>);
-const MIGRATIONS: &[Migration] = &[(3, migrate_base), (4, migrate_batch_plan_id)];
+const MIGRATIONS: &[Migration] = &[
+    (3, migrate_base),
+    (4, migrate_batch_plan_id),
+    (5, migrate_code_nocase_unique),
+];
 
 pub fn initialize(path: &Path) -> Result<()> {
     let mut connection = Connection::open(path)?;
@@ -153,7 +164,18 @@ mod tests {
         let n: i64 = c
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(n, 2);
+        assert_eq!(n, 3);
+        c.execute_batch(
+            "INSERT INTO voucher_batches(id,name,created_at,voucher_count) VALUES('b','b','t',1);
+             INSERT INTO vouchers(code,batch_id,created_at) VALUES('AB2CD3','b','t');",
+        )
+        .unwrap();
+        assert!(c
+            .execute(
+                "INSERT INTO vouchers(code,batch_id,created_at) VALUES('ab2cd3','b','t')",
+                []
+            )
+            .is_err());
         c.execute("INSERT INTO schema_migrations VALUES(99, 'x')", [])
             .unwrap();
         drop(c);
