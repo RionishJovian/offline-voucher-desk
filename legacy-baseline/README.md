@@ -1,7 +1,5 @@
 # Legacy baseline status
 
-The original `MegaMagic-Offline-Vouchers.zip` is committed unchanged at the repository root. Its SHA-256 matches `SHA256SUMS.txt`, and its Git blob SHA-1 matches the original upload byte-for-byte.
+The original `MegaMagic-Offline-Vouchers.zip` has been audited and its SHA-256 is recorded in `SHA256SUMS.txt`.
 
-See [the archive](../MegaMagic-Offline-Vouchers.zip), [the inspection report](../docs/LEGACY_BASELINE_REVIEW.md), and [upload verification](UPLOAD_STATUS.md).
-
-Keep the archive immutable. Do not repackage or regenerate it.
+**Repository upload pending:** the GitHub file-writing connector available for this session only accepts UTF-8 text for file uploads. It cannot upload the ZIP as a binary file through that action. The archive is preserved unchanged in the Milestone 0 package distributed in the ChatGPT conversation; do not treat this repository as containing the binary archive until it is added and its checksum is verified.
