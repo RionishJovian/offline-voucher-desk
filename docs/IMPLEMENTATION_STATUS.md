@@ -22,6 +22,7 @@ Pull request: [#1](https://github.com/RionishJovian/offline-voucher-desk/pull/1)
 - Sale receipts with A4 and 58 mm thermal print layouts.
 - Date-range sales reports and CSV export.
 - Encrypted database backup/restore with authenticated encryption and pre-restore SQLite integrity checks.
+- Legacy JSON import with preview, exact six-digit code preservation, duplicate detection, transaction-safe merge, and preserved print/limit metadata.
 
 ## Verification
 
@@ -34,9 +35,9 @@ Latest inspected run for head `a15e4d8d4e1cbf11e17022a3edce4def98e59592`: [Actio
 
 ## Next product milestones
 
-1. Legacy JSON import with a preview, duplicate detection, and preservation of six-digit codes.
-2. Test encrypted backup/restore on Windows, including wrong-password and interrupted-restore scenarios.
-3. Implement voucher lifecycle enforcement and reconcile plan policy with actual router capabilities.
+1. Test encrypted backup/restore and legacy import on Windows, including wrong-password, duplicate-code, and interrupted-restore scenarios.
+2. Build a local WinBox command/export workflow that uses preserved legacy cumulative uptime and total-data metadata without implying router sync.
+3. Implement the local voucher lifecycle UI and define which enforcement belongs to RouterOS before integration.
 4. RouterOS API-SSL integration only after offline workflows and security review are stable.
 
 ## Not implemented / not validated
@@ -57,3 +58,7 @@ Latest inspected run for head `a15e4d8d4e1cbf11e17022a3edce4def98e59592`: [Actio
 ## Encrypted backup implementation
 
 The working branch now includes a versioned `.ovdbak` envelope, AES-256-GCM authenticated encryption in the desktop UI, PBKDF2-HMAC-SHA-256 key derivation, random salt/nonce, SQLite WAL checkpoint before export, and pre-restore SQLite integrity/schema/foreign-key validation. Restore stages a validated database beside the live file and attempts rollback if activation fails. This still needs completed Rust tests and Windows acceptance; do not treat it as release-accepted until those checks pass.
+
+## Legacy import implementation
+
+The branch now parses the original `megamagic.offline.vouchers.v1` JSON export shape. It previews batch/code counts, skips an identical previously imported batch, rejects conflicting batch IDs and cross-batch code collisions, and imports all new batches in one SQLite transaction. It preserves the original six-digit strings, batch IDs/timestamps, business and print details, duration/data/price metadata, and top-level print layout. Legacy statuses are mapped conservatively and recorded in the audit log; no router state is inferred. Automated tests cover leading-zero preservation, metadata retention, idempotent re-import, and conflict rejection. Completion remains subject to Rust tests and Windows acceptance.

@@ -155,7 +155,6 @@ pub fn sales_overview(path: &Path) -> rusqlite::Result<SalesOverview> {
     })
 }
 
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiptItem {
@@ -184,7 +183,15 @@ pub fn get_sale_receipt(path: &Path, sale_id: String) -> rusqlite::Result<SaleRe
          FROM sales s JOIN sale_items i ON i.sale_id = s.id
          WHERE s.id = ?1 GROUP BY s.id",
         [&sale_id],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        },
     )?;
     let mut statement = connection.prepare(
         "SELECT i.voucher_code, i.unit_price, b.name, p.name
@@ -212,7 +219,6 @@ pub fn get_sale_receipt(path: &Path, sale_id: String) -> rusqlite::Result<SaleRe
         items: rows.collect::<rusqlite::Result<Vec<_>>>()?,
     })
 }
-
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -243,7 +249,11 @@ pub struct SalesReport {
     pub payments: Vec<PaymentBreakdown>,
 }
 
-pub fn sales_report(path: &Path, start_date: String, end_date: String) -> Result<SalesReport, String> {
+pub fn sales_report(
+    path: &Path,
+    start_date: String,
+    end_date: String,
+) -> Result<SalesReport, String> {
     let start = chrono::NaiveDate::parse_from_str(&start_date, "%Y-%m-%d")
         .map_err(|_| "Start date must use YYYY-MM-DD.".to_string())?;
     let end = chrono::NaiveDate::parse_from_str(&end_date, "%Y-%m-%d")
@@ -255,13 +265,15 @@ pub fn sales_report(path: &Path, start_date: String, end_date: String) -> Result
         return Err("Choose a date range of no more than 367 days.".into());
     }
     let connection = Connection::open(path).map_err(|e| e.to_string())?;
-    let (sales_count, voucher_count, revenue) = connection.query_row(
-        "SELECT COUNT(DISTINCT s.id), COUNT(i.id), COALESCE(SUM(i.unit_price), 0)
+    let (sales_count, voucher_count, revenue) = connection
+        .query_row(
+            "SELECT COUNT(DISTINCT s.id), COUNT(i.id), COALESCE(SUM(i.unit_price), 0)
          FROM sales s JOIN sale_items i ON i.sale_id = s.id
          WHERE date(s.sold_at, 'localtime') >= ?1 AND date(s.sold_at, 'localtime') <= ?2",
-        params![start_date, end_date],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    ).map_err(|e| e.to_string())?;
+            params![start_date, end_date],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .map_err(|e| e.to_string())?;
 
     let mut daily_statement = connection.prepare(
         "SELECT date(s.sold_at, 'localtime'), COUNT(DISTINCT s.id), COUNT(i.id), COALESCE(SUM(i.unit_price), 0)
@@ -269,30 +281,38 @@ pub fn sales_report(path: &Path, start_date: String, end_date: String) -> Result
          WHERE date(s.sold_at, 'localtime') >= ?1 AND date(s.sold_at, 'localtime') <= ?2
          GROUP BY date(s.sold_at, 'localtime') ORDER BY date(s.sold_at, 'localtime')",
     ).map_err(|e| e.to_string())?;
-    let daily = daily_statement.query_map(params![start_date, end_date], |row| {
-        Ok(SalesReportRow {
-            period: row.get(0)?,
-            sales_count: row.get(1)?,
-            voucher_count: row.get(2)?,
-            revenue: row.get(3)?,
+    let daily = daily_statement
+        .query_map(params![start_date, end_date], |row| {
+            Ok(SalesReportRow {
+                period: row.get(0)?,
+                sales_count: row.get(1)?,
+                voucher_count: row.get(2)?,
+                revenue: row.get(3)?,
+            })
         })
-    }).map_err(|e| e.to_string())?
-      .collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
 
-    let mut payment_statement = connection.prepare(
-        "SELECT s.payment_method, COUNT(DISTINCT s.id), COALESCE(SUM(i.unit_price), 0)
+    let mut payment_statement = connection
+        .prepare(
+            "SELECT s.payment_method, COUNT(DISTINCT s.id), COALESCE(SUM(i.unit_price), 0)
          FROM sales s JOIN sale_items i ON i.sale_id = s.id
          WHERE date(s.sold_at, 'localtime') >= ?1 AND date(s.sold_at, 'localtime') <= ?2
          GROUP BY s.payment_method ORDER BY s.payment_method",
-    ).map_err(|e| e.to_string())?;
-    let payments = payment_statement.query_map(params![start_date, end_date], |row| {
-        Ok(PaymentBreakdown {
-            payment_method: row.get(0)?,
-            sales_count: row.get(1)?,
-            revenue: row.get(2)?,
+        )
+        .map_err(|e| e.to_string())?;
+    let payments = payment_statement
+        .query_map(params![start_date, end_date], |row| {
+            Ok(PaymentBreakdown {
+                payment_method: row.get(0)?,
+                sales_count: row.get(1)?,
+                revenue: row.get(2)?,
+            })
         })
-    }).map_err(|e| e.to_string())?
-      .collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
 
     Ok(SalesReport {
         start_date,
@@ -430,5 +450,4 @@ mod tests {
         assert!(sales_report(&path, "2026-12-05".into(), "2026-12-04".into()).is_err());
         let _ = std::fs::remove_file(path);
     }
-
 }

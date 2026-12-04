@@ -64,6 +64,14 @@ pub fn initialize(path: &Path) -> Result<()> {
             new_status TEXT NOT NULL,
             note TEXT,
             created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS legacy_batch_metadata (
+            batch_id TEXT PRIMARY KEY REFERENCES voucher_batches(id) ON DELETE RESTRICT,
+            metadata_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         );",
     )?;
 
@@ -83,6 +91,10 @@ pub fn initialize(path: &Path) -> Result<()> {
     }
     connection.execute(
         "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(3, datetime('now'))",
+        [],
+    )?;
+    connection.execute(
+        "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(4, datetime('now'))",
         [],
     )?;
     Ok(())

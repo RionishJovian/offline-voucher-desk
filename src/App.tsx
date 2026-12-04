@@ -12,6 +12,8 @@ type BatchResult = { batchId: string; batchName: string; planId: string; count: 
 type PlanType = "standard" | "vip" | "staff";
 type SaleReceipt = { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string; note: string | null; items: { voucherCode: string; unitPrice: number; batchName: string; planName: string | null }[] };
 type SalesReport = { startDate: string; endDate: string; salesCount: number; voucherCount: number; revenue: number; daily: { period: string; salesCount: number; voucherCount: number; revenue: number }[]; payments: { paymentMethod: string; salesCount: number; revenue: number }[] };
+type LegacyImportPreview = { batchCount: number; voucherCount: number; importableBatches: number; alreadyImportedBatches: number };
+type LegacyImportSummary = { importedBatches: number; importedVouchers: number; skippedBatches: number };
 function localDateInput() { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
 type SalesOverview = { todayCount: number; todayTotal: number; recentSales: { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string }[] };
 type VoucherPlan = {
@@ -62,6 +64,10 @@ export default function App() {
   const [backupConfirm, setBackupConfirm] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupNotice, setBackupNotice] = useState("");
+  const [legacyJson, setLegacyJson] = useState("");
+  const [legacyPreview, setLegacyPreview] = useState<LegacyImportPreview | null>(null);
+  const [legacyBusy, setLegacyBusy] = useState(false);
+  const [legacyNotice, setLegacyNotice] = useState("");
   const copy = t(language);
   const my = language === "my";
 
@@ -279,6 +285,7 @@ export default function App() {
     if (!file) return;
     if (!isTauri()) { setBackupNotice("Run the desktop app to restore a backup."); return; }
     if (backupPassword.length < 12) { setBackupNotice("Enter the backup password (at least 12 characters)."); return; }
+    if (!window.confirm("Restore replaces the current local database. Continue only if you have a current backup.")) return;
     setBackupBusy(true); setBackupNotice("");
     let plain: Uint8Array | null = null;
     try {
@@ -311,6 +318,41 @@ export default function App() {
       setBackupNotice(String(error));
     } finally {
       setBackupPassword(""); setBackupConfirm(""); setBackupBusy(false);
+    }
+  }
+
+
+  async function selectLegacyBackup(file?: File) {
+    if (!file) return;
+    setLegacyPreview(null); setLegacyJson(""); setLegacyNotice("");
+    if (file.size > 5_000_000) {
+      setLegacyNotice("Legacy JSON backup exceeds the original app's 5 MB limit.");
+      return;
+    }
+    try {
+      const json = await file.text();
+      const preview = await invoke<LegacyImportPreview>("preview_legacy_import", { backupJson: json });
+      setLegacyJson(json);
+      setLegacyPreview(preview);
+      setLegacyNotice("Backup validated. Review the import summary before continuing.");
+    } catch (error) {
+      setLegacyNotice(String(error));
+    }
+  }
+
+  async function importLegacyBackup() {
+    if (!legacyJson || !legacyPreview) return;
+    if (!window.confirm("Import these batches into this PC? Existing batches will be skipped. Voucher codes that conflict with other batches will stop the import.")) return;
+    setLegacyBusy(true); setLegacyNotice("");
+    try {
+      const result = await invoke<LegacyImportSummary>("import_legacy_backup", { backupJson: legacyJson });
+      setLegacyJson(""); setLegacyPreview(null);
+      await refresh();
+      setLegacyNotice("Import complete: " + result.importedBatches + " batch(es), " + result.importedVouchers + " voucher(s) added; " + result.skippedBatches + " existing batch(es) skipped.");
+    } catch (error) {
+      setLegacyNotice(String(error));
+    } finally {
+      setLegacyBusy(false);
     }
   }
 
@@ -534,6 +576,28 @@ export default function App() {
             </div>
             {backupNotice && <p className="notice" role="status">{backupNotice}</p>}
             <p className="helper warning-copy">Restore replaces the current local database. Only use a backup you trust. If the password is wrong or the file is damaged, the current data is left unchanged. Store the backup file separately from your PC.</p>
+          </section>
+
+
+          <section className="panel legacy-import-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">MIGRATION</div><h2>{my ? "အရင် Voucher Data ထည့်သွင်းရန်" : "Import legacy voucher backup"}</h2></div>
+              <span className="count-pill">JSON · 5 MB max</span>
+            </div>
+            <p className="helper">{my ? "MegaMagic Offline Voucher Desk အဟောင်းမှ JSON backup ကိုရွေးပြီး စာရင်းစစ်ဆေးပြီးမှ ထည့်သွင်းပါ။" : "Select a JSON backup exported by the original MegaMagic Offline Voucher Desk. The app validates it and checks duplicates before importing."}</p>
+            <label className="secondary-button file-button">
+              {my ? "JSON Backup ရွေးရန်" : "Choose legacy JSON backup"}
+              <input type="file" accept="application/json,.json" disabled={legacyBusy} onChange={e => { const file = e.currentTarget.files?.[0]; void selectLegacyBackup(file); e.currentTarget.value = ""; }} />
+            </label>
+            {legacyPreview && <div className="legacy-preview">
+              <div><span>Total batches</span><strong>{legacyPreview.batchCount}</strong></div>
+              <div><span>Total voucher codes</span><strong>{legacyPreview.voucherCount.toLocaleString()}</strong></div>
+              <div><span>New batches</span><strong>{legacyPreview.importableBatches}</strong></div>
+              <div><span>Already imported</span><strong>{legacyPreview.alreadyImportedBatches}</strong></div>
+            </div>}
+            {legacyPreview && <button type="button" className="primary-button" disabled={legacyBusy || legacyPreview.importableBatches === 0} onClick={() => void importLegacyBackup()}>{legacyBusy ? "Importing…" : "Import validated batches"}</button>}
+            {legacyNotice && <p className="notice" role="status">{legacyNotice}</p>}
+            <p className="helper warning-copy">Six-digit codes are preserved exactly, including leading zeros. Duplicate codes in other batches stop the import. Legacy “used” vouchers become Disabled to prevent resale; this does not verify router state. Legacy cumulative uptime and combined data limits are preserved as import metadata, not converted into unsupported calendar-expiry or separate upload/download rules.</p>
           </section>
 
           <section className="panel plans-panel">

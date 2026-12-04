@@ -23,7 +23,7 @@ Milestone 1 is under development in [PR #1](https://github.com/RionishJovian/off
 - Rust tests have not passed on the latest branch head because the formatting gate stopped before tests ran.
 - Windows 10/11 installation, launch, upgrade, and data-persistence acceptance on a real PC.
 - Receipt templates and A4/58 mm printing.
-- Tested legacy JSON import.
+- Windows installation and physical printer acceptance.
 - RouterOS API-SSL integration and physical MikroTik testing.
 - First-activation expiry, device/session enforcement, traffic accounting, disconnect/unblock, and post-quota throttling.
 
@@ -44,3 +44,7 @@ The current application is local-only. A local voucher status or sale is not pro
 ## Backup security
 
 Backups use the `.ovdbak` format. The desktop UI derives an AES-256-GCM key from a user-supplied password using PBKDF2-HMAC-SHA-256 (600,000 iterations), a random 16-byte salt, and a random 12-byte nonce. The authenticated header is protected as additional authenticated data. The app does not store the password. Restore verifies the authentication tag, SQLite integrity, required tables, and foreign-key consistency before replacing the live database. Keep the password separate from the backup file; a lost password cannot be recovered.
+
+## Legacy JSON import
+
+The importer accepts the original browser app's JSON shape: `{ batches: [...], layout: {...} }`. It validates the 5 MB file limit, batch metadata, timestamps, six-digit numeric codes, source statuses, and duplicate IDs/codes before a transaction. Existing identical batch IDs are skipped; a conflicting batch ID or code collision stops the import. Leading zeros are preserved. Original per-batch print and limit metadata and the global print layout are retained locally. Legacy cumulative uptime and combined traffic limits are not misrepresented as calendar expiry or separate upload/download quotas. Source status mapping is conservative: `not-installed`/`unused` → available, `handed-out` → sold, `used` → disabled. None of these mappings proves live router state.

@@ -5,6 +5,24 @@ mod sales;
 mod vouchers;
 
 #[tauri::command]
+fn preview_legacy_import(
+    app: tauri::AppHandle,
+    backup_json: String,
+) -> Result<legacy_import::LegacyImportPreview, String> {
+    let path = db::database_path(&app)?;
+    legacy_import::preview(&path, &backup_json)
+}
+
+#[tauri::command]
+fn import_legacy_backup(
+    app: tauri::AppHandle,
+    backup_json: String,
+) -> Result<legacy_import::LegacyImportSummary, String> {
+    let path = db::database_path(&app)?;
+    legacy_import::import(&path, &backup_json)
+}
+
+#[tauri::command]
 fn export_database_snapshot(app: tauri::AppHandle) -> Result<Vec<u8>, String> {
     let path = db::database_path(&app)?;
     backup::export_snapshot(&path)
@@ -84,7 +102,6 @@ fn get_sales_overview(app: tauri::AppHandle) -> Result<sales::SalesOverview, Str
     sales::sales_overview(&path).map_err(|e| e.to_string())
 }
 
-
 #[tauri::command]
 fn get_sales_report(
     app: tauri::AppHandle,
@@ -96,10 +113,7 @@ fn get_sales_report(
 }
 
 #[tauri::command]
-fn get_sale_receipt(
-    app: tauri::AppHandle,
-    sale_id: String,
-) -> Result<sales::SaleReceipt, String> {
+fn get_sale_receipt(app: tauri::AppHandle, sale_id: String) -> Result<sales::SaleReceipt, String> {
     let path = db::database_path(&app)?;
     sales::get_sale_receipt(&path, sale_id).map_err(|e| e.to_string())
 }
@@ -113,6 +127,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            preview_legacy_import,
+            import_legacy_backup,
             export_database_snapshot,
             restore_database_snapshot,
             list_recent_vouchers,

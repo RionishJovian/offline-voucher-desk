@@ -68,3 +68,29 @@
   .backup-fields { grid-template-columns: 1fr; }
   .backup-actions > * { width: 100%; }
 }
+
+
+.legacy-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.legacy-preview > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--line, #dce7df);
+  border-radius: 10px;
+  background: var(--panel, #fff);
+}
+.legacy-preview span {
+  color: var(--muted, #718078);
+  font-size: 0.75rem;
+}
+.legacy-preview strong {
+  font-size: 1.25rem;
+}
+@media (max-width: 640px) {
+  .legacy-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

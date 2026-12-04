@@ -28,14 +28,19 @@ fn checkpoint(path: &Path) -> Result<(), String> {
     let connection = Connection::open(path).map_err(|e| e.to_string())?;
     connection
         .pragma_update(None, "wal_checkpoint", "TRUNCATE")
-        .or_else(|_| connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").map(|_| ()))
+        .or_else(|_| {
+            connection
+                .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                .map(|_| ())
+        })
         .map_err(|e| format!("Could not checkpoint the database: {e}"))?;
     drop(connection);
     Ok(())
 }
 
 fn validate_database(path: &Path) -> Result<(), String> {
-    let connection = Connection::open(path).map_err(|e| format!("Backup is not a valid SQLite database: {e}"))?;
+    let connection = Connection::open(path)
+        .map_err(|e| format!("Backup is not a valid SQLite database: {e}"))?;
     let integrity: String = connection
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .map_err(|e| e.to_string())?;
@@ -75,7 +80,10 @@ pub fn export_snapshot(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 fn validate_bytes(bytes: &[u8]) -> Result<(), String> {
-    if bytes.len() < 100 || bytes.len() > MAX_BACKUP_BYTES || !bytes.starts_with(b"SQLite format 3\0") {
+    if bytes.len() < 100
+        || bytes.len() > MAX_BACKUP_BYTES
+        || !bytes.starts_with(b"SQLite format 3\0")
+    {
         return Err("The selected backup does not contain a supported SQLite database.".into());
     }
     let path = std::env::temp_dir().join(format!("ovd-verify-{}.sqlite3", Uuid::new_v4()));
@@ -126,7 +134,9 @@ pub fn restore_snapshot(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if path.exists() {
         if let Err(error) = fs::rename(path, &previous) {
             let _ = fs::remove_file(&temporary);
-            return Err(format!("Could not protect the current database before restore: {error}"));
+            return Err(format!(
+                "Could not protect the current database before restore: {error}"
+            ));
         }
     }
 
@@ -135,7 +145,9 @@ pub fn restore_snapshot(path: &Path, bytes: &[u8]) -> Result<(), String> {
             let _ = fs::rename(&previous, path);
         }
         let _ = fs::remove_file(&temporary);
-        return Err(format!("Restore could not be activated; the previous database was preserved: {error}"));
+        return Err(format!(
+            "Restore could not be activated; the previous database was preserved: {error}"
+        ));
     }
 
     let _ = fs::remove_file(sidecar(path, "-wal"));
@@ -151,7 +163,10 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_path(label: &str) -> PathBuf {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         std::env::temp_dir().join(format!("ovd-{label}-{stamp}.sqlite3"))
     }
 
