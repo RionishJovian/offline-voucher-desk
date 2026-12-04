@@ -9,6 +9,7 @@ type Voucher = {
   status: VoucherStatus; createdAt: string;
 };
 type BatchResult = { batchId: string; batchName: string; planId: string; count: number };
+type BatchSummary = { id: string; name: string; planName: string | null; voucherCount: number; createdAt: string };
 type PlanType = "standard" | "vip" | "staff";
 type SaleReceipt = { saleId: string; soldAt: string; voucherCount: number; totalAmount: number; paymentMethod: string; note: string | null; items: { voucherCode: string; unitPrice: number; batchName: string; planName: string | null }[] };
 type SalesReport = { startDate: string; endDate: string; salesCount: number; voucherCount: number; revenue: number; daily: { period: string; salesCount: number; voucherCount: number; revenue: number }[]; payments: { paymentMethod: string; salesCount: number; revenue: number }[] };
@@ -68,17 +69,23 @@ export default function App() {
   const [legacyPreview, setLegacyPreview] = useState<LegacyImportPreview | null>(null);
   const [legacyBusy, setLegacyBusy] = useState(false);
   const [legacyNotice, setLegacyNotice] = useState("");
+  const [batches, setBatches] = useState<BatchSummary[]>([]);
+  const [rscBatchId, setRscBatchId] = useState("");
+  const [rscNotice, setRscNotice] = useState("");
   const copy = t(language);
   const my = language === "my";
 
   async function refresh() {
     if (!isTauri()) return;
     try {
-      const [rows, savedPlans, overview] = await Promise.all([
+      const [rows, savedPlans, overview, savedBatches] = await Promise.all([
         invoke<Voucher[]>("list_vouchers", { status: statusFilter, search: search.trim() || null }),
         invoke<VoucherPlan[]>("list_voucher_plans"),
-        invoke<SalesOverview>("get_sales_overview")
+        invoke<SalesOverview>("get_sales_overview"),
+        invoke<BatchSummary[]>("list_batches")
       ]);
+      setBatches(savedBatches);
+      setRscBatchId(current => current && savedBatches.some(b => b.id === current) ? current : savedBatches[0]?.id || "");
       setVouchers(rows);
       setPlans(savedPlans);
       setSales(overview);
@@ -243,6 +250,24 @@ export default function App() {
     header.set(salt, 8);
     header.set(nonce, 24);
     return header;
+  }
+
+  async function downloadRsc() {
+    if (!isTauri()) { setRscNotice("Run the desktop app to export a router script."); return; }
+    if (!rscBatchId) { setRscNotice("Create a voucher batch first."); return; }
+    try {
+      const script = await invoke<string>("export_batch_rsc", { batchId: rscBatchId });
+      const batch = batches.find(b => b.id === rscBatchId);
+      const url = URL.createObjectURL(new Blob([script], { type: "text/plain" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `hotspot-users-${(batch?.name || "batch").replace(/[^A-Za-z0-9_-]+/g, "-")}.rsc`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setRscNotice("Script saved. Paste it into WinBox \u2192 New Terminal, or upload it and run /import. Check one user on the router before selling.");
+    } catch (error) {
+      setRscNotice(String(error));
+    }
   }
 
   async function createEncryptedBackup() {
@@ -551,6 +576,20 @@ export default function App() {
           </section>
 
 
+          <section className="panel router-script-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">ROUTER</div><h2>{my ? "Router script" : "Router script (.rsc)"}</h2></div>
+            </div>
+            <div className="inventory-toolbar">
+              <select value={rscBatchId} onChange={e => setRscBatchId(e.target.value)} aria-label="Batch">
+                {batches.length === 0 && <option value="">No batches yet</option>}
+                {batches.map(b => <option key={b.id} value={b.id}>{b.name} · {b.planName ?? "no plan"} · {b.voucherCount}</option>)}
+              </select>
+              <button type="button" className="primary-button" onClick={() => void downloadRsc()}>Download .rsc</button>
+            </div>
+            <p className="helper">Adds each voucher as a HotSpot user (code = username = password) with its plan's profile, uptime and quota. Time limit is cumulative connected time, not expiry after first login. The app does not talk to the router yet.</p>
+            {rscNotice && <p className="notice">{rscNotice}</p>}
+          </section>
           <section className="panel backup-panel">
             <div className="panel-heading">
               <div><div className="eyebrow">DATA PROTECTION</div><h2>Encrypted backup & restore</h2></div>
