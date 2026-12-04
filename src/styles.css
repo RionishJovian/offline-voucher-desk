@@ -21,3 +21,50 @@
 
 .report-panel{margin-top:16px;min-height:0}.report-filters{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}.report-filters label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:600;color:#506257}.report-filters input{height:40px;min-width:0;border:1px solid #dfe6de;border-radius:8px;padding:0 10px;background:#fbfcfa;color:#253d30;font:inherit}.report-filters .primary-button{height:40px}.report-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.report-summary article{display:flex;flex-direction:column;gap:7px;padding:14px;background:#f2f7f1;border-radius:9px}.report-summary span{font-size:10px;color:#718076}.report-summary strong{font-size:17px;color:#244a35;overflow-wrap:anywhere}.report-columns{display:grid;grid-template-columns:1.4fr 1fr;gap:22px;margin:18px 0}.report-columns>div>strong{font-size:12px;color:#385343}.report-table{margin-top:8px;overflow:auto}.report-head,.report-row{display:grid;grid-template-columns:1.1fr .55fr .65fr 1fr;gap:7px;align-items:center;padding:9px 0;border-bottom:1px solid #eef1ed;font-size:9px;color:#7d8a81;min-width:300px}.report-head{font-weight:700;color:#52675a}.report-row strong{text-align:right;color:#355d43}.report-row span:last-of-type{text-align:center}.payment-row{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #eef1ed;font-size:10px;color:#7d8a81}.payment-row strong{color:#355d43;white-space:nowrap}.secondary-button{border:1px solid #dce8dc;background:#f7faf6;color:#355d43;border-radius:8px;padding:10px 14px;font:inherit;font-size:11px;font-weight:600;cursor:pointer}
 @media(max-width:650px){.report-filters{grid-template-columns:1fr 1fr}.report-filters .primary-button{grid-column:1/-1}.report-columns{grid-template-columns:1fr}.report-summary strong{font-size:14px}}
+
+
+.backup-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.backup-fields label {
+  display: grid;
+  gap: 8px;
+  color: var(--muted, #718078);
+  font-size: 0.82rem;
+}
+.backup-fields input {
+  width: 100%;
+  min-width: 0;
+}
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.file-button {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.file-button input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.warning-copy {
+  margin-top: 14px;
+}
+@media (max-width: 640px) {
+  .backup-fields { grid-template-columns: 1fr; }
+  .backup-actions > * { width: 100%; }
+}

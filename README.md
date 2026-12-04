@@ -23,7 +23,7 @@ Milestone 1 is under development in [PR #1](https://github.com/RionishJovian/off
 - Rust tests have not passed on the latest branch head because the formatting gate stopped before tests ran.
 - Windows 10/11 installation, launch, upgrade, and data-persistence acceptance on a real PC.
 - Receipt templates and A4/58 mm printing.
-- Encrypted backup/restore and tested legacy JSON import.
+- Tested legacy JSON import.
 - RouterOS API-SSL integration and physical MikroTik testing.
 - First-activation expiry, device/session enforcement, traffic accounting, disconnect/unblock, and post-quota throttling.
 
@@ -40,3 +40,7 @@ npm run tauri dev
 ## Safety
 
 The current application is local-only. A local voucher status or sale is not proof of router state or router provisioning. Do not store router credentials in the frontend or silently downgrade API-SSL to plaintext. Router writes require preflight, explicit confirmation, durable operation journaling, and read-back verification.
+
+## Backup security
+
+Backups use the `.ovdbak` format. The desktop UI derives an AES-256-GCM key from a user-supplied password using PBKDF2-HMAC-SHA-256 (600,000 iterations), a random 16-byte salt, and a random 12-byte nonce. The authenticated header is protected as additional authenticated data. The app does not store the password. Restore verifies the authentication tag, SQLite integrity, required tables, and foreign-key consistency before replacing the live database. Keep the password separate from the backup file; a lost password cannot be recovered.

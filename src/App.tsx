@@ -58,6 +58,10 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [planBusy, setPlanBusy] = useState(false);
   const [updatingCode, setUpdatingCode] = useState("");
+  const [backupPassword, setBackupPassword] = useState("");
+  const [backupConfirm, setBackupConfirm] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNotice, setBackupNotice] = useState("");
   const copy = t(language);
   const my = language === "my";
 
@@ -211,6 +215,103 @@ export default function App() {
     anchor.download = `sales-report-${report.startDate}-to-${report.endDate}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
+  }
+
+
+  const BACKUP_MAGIC = new TextEncoder().encode("OVDBAK01");
+  const BACKUP_ITERATIONS = 600_000;
+
+  async function deriveBackupKey(password: string, salt: Uint8Array) {
+    const material = await window.crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]
+    );
+    return window.crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: BACKUP_ITERATIONS, hash: "SHA-256" },
+      material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+    );
+  }
+
+  function backupHeader(salt: Uint8Array, nonce: Uint8Array) {
+    const header = new Uint8Array(36);
+    header.set(BACKUP_MAGIC, 0);
+    header.set(salt, 8);
+    header.set(nonce, 24);
+    return header;
+  }
+
+  async function createEncryptedBackup() {
+    if (!isTauri()) { setBackupNotice("Run the desktop app to create a backup."); return; }
+    if (backupPassword.length < 12) { setBackupNotice("Use a backup password with at least 12 characters."); return; }
+    if (backupPassword !== backupConfirm) { setBackupNotice("The password confirmation does not match."); return; }
+    setBackupBusy(true); setBackupNotice("");
+    let snapshot: number[] = [];
+    try {
+      snapshot = await invoke<number[]>("export_database_snapshot");
+      const plain = new Uint8Array(snapshot);
+      const salt = window.crypto.getRandomValues(new Uint8Array(16));
+      const nonce = window.crypto.getRandomValues(new Uint8Array(12));
+      const header = backupHeader(salt, nonce);
+      const key = await deriveBackupKey(backupPassword, salt);
+      const encrypted = await window.crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: nonce, additionalData: header, tagLength: 128 }, key, plain
+      );
+      const output = new Uint8Array(header.length + encrypted.byteLength);
+      output.set(header, 0);
+      output.set(new Uint8Array(encrypted), header.length);
+      const url = URL.createObjectURL(new Blob([output], { type: "application/octet-stream" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "offline-voucher-desk-backup.ovdbak";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      plain.fill(0);
+      snapshot.fill(0);
+      setBackupNotice("Encrypted backup created. Keep the file and password in separate safe places.");
+    } catch (error) {
+      snapshot.fill(0);
+      setBackupNotice(String(error));
+    } finally {
+      setBackupPassword(""); setBackupConfirm(""); setBackupBusy(false);
+    }
+  }
+
+  async function restoreEncryptedBackup(file?: File) {
+    if (!file) return;
+    if (!isTauri()) { setBackupNotice("Run the desktop app to restore a backup."); return; }
+    if (backupPassword.length < 12) { setBackupNotice("Enter the backup password (at least 12 characters)."); return; }
+    setBackupBusy(true); setBackupNotice("");
+    let plain: Uint8Array | null = null;
+    try {
+      const input = new Uint8Array(await file.arrayBuffer());
+      if (input.length < 64 || new TextDecoder().decode(input.slice(0, 8)) !== "OVDBAK01") {
+        throw new Error("This is not a supported Offline Voucher Desk backup.");
+      }
+      const header = input.slice(0, 36);
+      const salt = input.slice(8, 24);
+      const nonce = input.slice(24, 36);
+      const key = await deriveBackupKey(backupPassword, salt);
+      let decrypted: ArrayBuffer;
+      try {
+        decrypted = await window.crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: nonce, additionalData: header, tagLength: 128 },
+          key, input.slice(36)
+        );
+      } catch {
+        throw new Error("Backup password is incorrect or the file has been damaged.");
+      }
+      plain = new Uint8Array(decrypted);
+      await invoke("restore_database_snapshot", { snapshot: Array.from(plain) });
+      plain.fill(0);
+      plain = null;
+      await refresh();
+      setReport(null);
+      setBackupNotice("Backup restored successfully. The previous local database was replaced.");
+    } catch (error) {
+      plain?.fill(0);
+      setBackupNotice(String(error));
+    } finally {
+      setBackupPassword(""); setBackupConfirm(""); setBackupBusy(false);
+    }
   }
 
   async function openReceipt(saleId: string) {
@@ -405,6 +506,34 @@ export default function App() {
               <button type="button" className="secondary-button" onClick={exportSalesReport}>Export CSV</button>
             </>}
             <p className="helper">Reports use locally recorded sales and the computer's local calendar date. They do not represent router traffic or online payments.</p>
+          </section>
+
+
+          <section className="panel backup-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">DATA PROTECTION</div><h2>Encrypted backup & restore</h2></div>
+              <span className="count-pill">AES-256-GCM</span>
+            </div>
+            <p className="helper">Back up your plans, voucher inventory, sales and receipts to an encrypted file. Use a unique password of at least 12 characters. The password is never saved by this app.</p>
+            <div className="backup-fields">
+              <label>Backup password
+                <input type="password" autoComplete="new-password" minLength={12} value={backupPassword} onChange={e => setBackupPassword(e.target.value)} placeholder="At least 12 characters" />
+              </label>
+              <label>Confirm password
+                <input type="password" autoComplete="new-password" minLength={12} value={backupConfirm} onChange={e => setBackupConfirm(e.target.value)} placeholder="Re-enter password" />
+              </label>
+            </div>
+            <div className="backup-actions">
+              <button type="button" className="primary-button" disabled={backupBusy || backupPassword.length < 12 || backupPassword !== backupConfirm} onClick={() => void createEncryptedBackup()}>
+                {backupBusy ? "Working…" : "Create encrypted backup"}
+              </button>
+              <label className="secondary-button file-button">
+                Restore from backup
+                <input type="file" accept=".ovdbak,application/octet-stream" disabled={backupBusy || backupPassword.length < 12} onChange={e => { const file = e.currentTarget.files?.[0]; void restoreEncryptedBackup(file); e.currentTarget.value = ""; }} />
+              </label>
+            </div>
+            {backupNotice && <p className="notice" role="status">{backupNotice}</p>}
+            <p className="helper warning-copy">Restore replaces the current local database. Only use a backup you trust. If the password is wrong or the file is damaged, the current data is left unchanged. Store the backup file separately from your PC.</p>
           </section>
 
           <section className="panel plans-panel">

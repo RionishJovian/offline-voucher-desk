@@ -19,6 +19,9 @@ Pull request: [#1](https://github.com/RionishJovian/offline-voucher-desk/pull/1)
 - Searchable/filterable inventory and manual local status changes with voucher audit events.
 - Local sales recording with duplicate-code rejection, available-stock validation, checked total calculation, and transactional inventory/audit updates.
 - Daily sales count/revenue and recent sales list.
+- Sale receipts with A4 and 58 mm thermal print layouts.
+- Date-range sales reports and CSV export.
+- Encrypted database backup/restore with authenticated encryption and pre-restore SQLite integrity checks.
 
 ## Verification
 
@@ -31,9 +34,9 @@ Latest inspected run for head `a15e4d8d4e1cbf11e17022a3edce4def98e59592`: [Actio
 
 ## Next product milestones
 
-1. Receipt details and print layouts for A4 and 58 mm thermal printers.
-2. Daily/period sales reporting and export.
-3. Encrypted backup/restore and compatibility import for the legacy JSON format.
+1. Legacy JSON import with a preview, duplicate detection, and preservation of six-digit codes.
+2. Test encrypted backup/restore on Windows, including wrong-password and interrupted-restore scenarios.
+3. Implement voucher lifecycle enforcement and reconcile plan policy with actual router capabilities.
 4. RouterOS API-SSL integration only after offline workflows and security review are stable.
 
 ## Not implemented / not validated
@@ -50,3 +53,7 @@ Latest inspected run for head `a15e4d8d4e1cbf11e17022a3edce4def98e59592`: [Actio
 - Local workflows must remain usable without internet or a router.
 - Never silently fall back from API-SSL to plaintext API.
 - Router writes require preflight, explicit owner confirmation, durable operation journal, and read-back verification.
+
+## Encrypted backup implementation
+
+The working branch now includes a versioned `.ovdbak` envelope, AES-256-GCM authenticated encryption in the desktop UI, PBKDF2-HMAC-SHA-256 key derivation, random salt/nonce, SQLite WAL checkpoint before export, and pre-restore SQLite integrity/schema/foreign-key validation. Restore stages a validated database beside the live file and attempts rollback if activation fails. This still needs completed Rust tests and Windows acceptance; do not treat it as release-accepted until those checks pass.

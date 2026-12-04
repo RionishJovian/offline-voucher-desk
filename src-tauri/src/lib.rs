@@ -1,7 +1,20 @@
 mod db;
+mod backup;
 mod plans;
 mod sales;
 mod vouchers;
+
+#[tauri::command]
+fn export_database_snapshot(app: tauri::AppHandle) -> Result<Vec<u8>, String> {
+    let path = db::database_path(&app)?;
+    backup::export_snapshot(&path)
+}
+
+#[tauri::command]
+fn restore_database_snapshot(app: tauri::AppHandle, snapshot: Vec<u8>) -> Result<(), String> {
+    let path = db::database_path(&app)?;
+    backup::restore_snapshot(&path, &snapshot)
+}
 
 #[tauri::command]
 fn list_recent_vouchers(app: tauri::AppHandle) -> Result<Vec<vouchers::VoucherRow>, String> {
@@ -100,6 +113,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            export_database_snapshot,
+            restore_database_snapshot,
             list_recent_vouchers,
             list_vouchers,
             set_voucher_status,
