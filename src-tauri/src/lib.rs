@@ -1,5 +1,6 @@
-mod db;
 mod backup;
+mod db;
+mod legacy_import;
 mod plans;
 mod sales;
 mod vouchers;
