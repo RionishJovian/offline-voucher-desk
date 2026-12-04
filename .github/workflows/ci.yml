@@ -30,7 +30,8 @@ jobs:
 
       - name: Check whitespace errors
         env:
-          BASE_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+          # PR base first: github.event.before points at a commit that no longer exists after a force-push.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
