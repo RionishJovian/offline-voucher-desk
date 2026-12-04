@@ -37,15 +37,26 @@ pub struct ApplyResult {
 }
 
 fn ident(s: &str, what: &str) -> Result<(), String> {
-    let ok = !s.is_empty() && s.len() <= 30 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-    ok.then_some(()).ok_or(format!("{what} must be 1-30 letters, digits, '-', '_' or '.'"))
+    let ok = !s.is_empty()
+        && s.len() <= 30
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    ok.then_some(()).ok_or(format!(
+        "{what} must be 1-30 letters, digits, '-', '_' or '.'"
+    ))
 }
 
 /// (network, broadcast, gateway, prefix) for an IPv4 CIDR.
 fn parse_cidr(cidr: &str) -> Result<(u32, u32, u32, u32), String> {
-    let (ip, prefix) = cidr.split_once('/').ok_or("Gateway must look like 10.5.50.1/24")?;
-    let ip: Ipv4Addr = ip.parse().map_err(|_| "Gateway is not a valid IPv4 address")?;
-    let prefix: u32 = prefix.parse().map_err(|_| "Gateway prefix is not a number")?;
+    let (ip, prefix) = cidr
+        .split_once('/')
+        .ok_or("Gateway must look like 10.5.50.1/24")?;
+    let ip: Ipv4Addr = ip
+        .parse()
+        .map_err(|_| "Gateway is not a valid IPv4 address")?;
+    let prefix: u32 = prefix
+        .parse()
+        .map_err(|_| "Gateway prefix is not a number")?;
     if !(16..=29).contains(&prefix) {
         return Err("Prefix must be between /16 and /29".into());
     }
@@ -53,13 +64,17 @@ fn parse_cidr(cidr: &str) -> Result<(u32, u32, u32, u32), String> {
     let gw = u32::from(ip);
     let net = gw & mask;
     if gw != net + 1 {
-        return Err("Gateway must be the first host of its network (for example 10.5.50.1/24)".into());
+        return Err(
+            "Gateway must be the first host of its network (for example 10.5.50.1/24)".into(),
+        );
     }
     Ok((net, net | !mask, gw, prefix))
 }
 
 fn list(t: &dyn RouterTransport, path: &str) -> Result<Vec<Value>, String> {
-    let r = t.request("GET", path, None).map_err(|e| format!("Could not read {path}: {e}"))?;
+    let r = t
+        .request("GET", path, None)
+        .map_err(|e| format!("Could not read {path}: {e}"))?;
     Ok(r.as_array().cloned().unwrap_or_default())
 }
 
@@ -71,32 +86,60 @@ pub fn plan(t: &dyn RouterTransport, i: &SetupInput) -> Result<Vec<Step>, String
     ident(&i.name, "Name")?;
     ident(&i.interface, "Interface")?;
     let (net, bcast, gw, prefix) = parse_cidr(&i.gateway_cidr)?;
-    let dns: Vec<&str> = i.dns_servers.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+    let dns: Vec<&str> = i
+        .dns_servers
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     if dns.is_empty() || dns.iter().any(|d| d.parse::<Ipv4Addr>().is_err()) {
         return Err("DNS servers must be IPv4 addresses separated by commas".into());
     }
     let ip = |n: u32| Ipv4Addr::from(n).to_string();
     let network = format!("{}/{prefix}", ip(net));
 
-    if !list(t, "/rest/interface")?.iter().any(|r| r["name"].as_str() == Some(&i.interface)) {
-        return Err(format!("Interface '{}' does not exist on the router", i.interface));
+    if !list(t, "/rest/interface")?
+        .iter()
+        .any(|r| r["name"].as_str() == Some(&i.interface))
+    {
+        return Err(format!(
+            "Interface '{}' does not exist on the router",
+            i.interface
+        ));
     }
-    if list(t, "/rest/ip/hotspot")?.iter().any(|r| r["interface"].as_str() == Some(&i.interface)) {
-        return Err(format!("A HotSpot server already exists on '{}'", i.interface));
+    if list(t, "/rest/ip/hotspot")?
+        .iter()
+        .any(|r| r["interface"].as_str() == Some(&i.interface))
+    {
+        return Err(format!(
+            "A HotSpot server already exists on '{}'",
+            i.interface
+        ));
     }
     for a in list(t, "/rest/ip/address")? {
-        let Some((ea, ep)) = a["address"].as_str().and_then(|s| s.split_once('/')) else { continue };
-        let (Ok(ea), Ok(ep)) = (ea.parse::<Ipv4Addr>(), ep.parse::<u32>()) else { continue };
+        let Some((ea, ep)) = a["address"].as_str().and_then(|s| s.split_once('/')) else {
+            continue;
+        };
+        let (Ok(ea), Ok(ep)) = (ea.parse::<Ipv4Addr>(), ep.parse::<u32>()) else {
+            continue;
+        };
         if !(1..=32).contains(&ep) {
             continue;
         }
         let emask = u32::MAX << (32 - ep);
         let (en, eb) = (u32::from(ea) & emask, u32::from(ea) & emask | !emask);
         if en <= bcast && net <= eb {
-            return Err(format!("{} overlaps the router's existing network {ea}/{ep}", i.gateway_cidr));
+            return Err(format!(
+                "{} overlaps the router's existing network {ea}/{ep}",
+                i.gateway_cidr
+            ));
         }
     }
-    let (pool, dhcp, profile) = (format!("{}-pool", i.name), format!("{}-dhcp", i.name), format!("{}-profile", i.name));
+    let (pool, dhcp, profile) = (
+        format!("{}-pool", i.name),
+        format!("{}-dhcp", i.name),
+        format!("{}-profile", i.name),
+    );
     for (path, name) in [
         ("/rest/ip/pool", &pool),
         ("/rest/ip/dhcp-server", &dhcp),
@@ -104,23 +147,43 @@ pub fn plan(t: &dyn RouterTransport, i: &SetupInput) -> Result<Vec<Step>, String
         ("/rest/ip/hotspot", &i.name),
     ] {
         if taken(&list(t, path)?, name) {
-            return Err(format!("'{name}' already exists at {path}; choose another name"));
+            return Err(format!(
+                "'{name}' already exists at {path}; choose another name"
+            ));
         }
     }
 
     let mut steps = vec![
-        Step { description: format!("Give {} the address {}", i.interface, i.gateway_cidr), path: "/rest/ip/address".into(),
-            body: json!({"address": i.gateway_cidr, "interface": i.interface, "comment": COMMENT}) },
-        Step { description: format!("Address pool {} - {}", ip(net + 2), ip(bcast - 1)), path: "/rest/ip/pool".into(),
-            body: json!({"name": pool, "ranges": format!("{}-{}", ip(net + 2), ip(bcast - 1)), "comment": COMMENT}) },
-        Step { description: format!("DHCP network {network}"), path: "/rest/ip/dhcp-server/network".into(),
-            body: json!({"address": network, "gateway": ip(gw), "dns-server": dns.join(","), "comment": COMMENT}) },
-        Step { description: format!("DHCP server on {}", i.interface), path: "/rest/ip/dhcp-server".into(),
-            body: json!({"name": dhcp, "interface": i.interface, "address-pool": pool, "disabled": "no", "comment": COMMENT}) },
-        Step { description: "HotSpot profile (CHAP login, standard 'hotspot' page folder)".into(), path: "/rest/ip/hotspot/profile".into(),
-            body: json!({"name": profile, "hotspot-address": ip(gw), "html-directory": "hotspot", "login-by": "http-chap", "comment": COMMENT}) },
-        Step { description: format!("HotSpot server on {}", i.interface), path: "/rest/ip/hotspot".into(),
-            body: json!({"name": i.name, "interface": i.interface, "address-pool": pool, "profile": profile, "disabled": "no", "comment": COMMENT}) },
+        Step {
+            description: format!("Give {} the address {}", i.interface, i.gateway_cidr),
+            path: "/rest/ip/address".into(),
+            body: json!({"address": i.gateway_cidr, "interface": i.interface, "comment": COMMENT}),
+        },
+        Step {
+            description: format!("Address pool {} - {}", ip(net + 2), ip(bcast - 1)),
+            path: "/rest/ip/pool".into(),
+            body: json!({"name": pool, "ranges": format!("{}-{}", ip(net + 2), ip(bcast - 1)), "comment": COMMENT}),
+        },
+        Step {
+            description: format!("DHCP network {network}"),
+            path: "/rest/ip/dhcp-server/network".into(),
+            body: json!({"address": network, "gateway": ip(gw), "dns-server": dns.join(","), "comment": COMMENT}),
+        },
+        Step {
+            description: format!("DHCP server on {}", i.interface),
+            path: "/rest/ip/dhcp-server".into(),
+            body: json!({"name": dhcp, "interface": i.interface, "address-pool": pool, "disabled": "no", "comment": COMMENT}),
+        },
+        Step {
+            description: "HotSpot profile (CHAP login, standard 'hotspot' page folder)".into(),
+            path: "/rest/ip/hotspot/profile".into(),
+            body: json!({"name": profile, "hotspot-address": ip(gw), "html-directory": "hotspot", "login-by": "http-chap", "comment": COMMENT}),
+        },
+        Step {
+            description: format!("HotSpot server on {}", i.interface),
+            path: "/rest/ip/hotspot".into(),
+            body: json!({"name": i.name, "interface": i.interface, "address-pool": pool, "profile": profile, "disabled": "no", "comment": COMMENT}),
+        },
     ];
     if i.masquerade {
         steps.push(Step { description: format!("Masquerade internet traffic from {network}"), path: "/rest/ip/firewall/nat".into(),
@@ -136,12 +199,25 @@ pub fn apply(t: &dyn RouterTransport, i: &SetupInput) -> Result<ApplyResult, Str
         match t.request("PUT", &s.path, Some(&s.body)) {
             Ok(r) => match r[".id"].as_str() {
                 Some(id) => made.push(format!("{}/{id}", s.path)),
-                None => return Ok(ApplyResult { created: made.len(), rolled_back: 0,
-                    error: Some(format!("'{}' replied without an id; check the router before retrying", s.description)) }),
+                None => {
+                    return Ok(ApplyResult {
+                        created: made.len(),
+                        rolled_back: 0,
+                        error: Some(format!(
+                            "'{}' replied without an id; check the router before retrying",
+                            s.description
+                        )),
+                    })
+                }
             },
             Err(e @ RouterError::Transport(_)) => {
-                return Ok(ApplyResult { created: made.len(), rolled_back: 0,
-                    error: Some(format!("{e}. State unknown: check the router (items are tagged '{COMMENT}').")) });
+                return Ok(ApplyResult {
+                    created: made.len(),
+                    rolled_back: 0,
+                    error: Some(format!(
+                        "{e}. State unknown: check the router (items are tagged '{COMMENT}')."
+                    )),
+                });
             }
             Err(e) => {
                 let mut back = 0;
@@ -151,13 +227,27 @@ pub fn apply(t: &dyn RouterTransport, i: &SetupInput) -> Result<ApplyResult, Str
                     }
                 }
                 let leftover = made.len() - back;
-                return Ok(ApplyResult { created: 0, rolled_back: back,
-                    error: Some(format!("'{}' failed: {e}.{}", s.description,
-                        if leftover > 0 { format!(" {leftover} item(s) could not be removed; delete those tagged '{COMMENT}'.") } else { " Everything this run created was removed.".into() }))});
+                return Ok(ApplyResult {
+                    created: 0,
+                    rolled_back: back,
+                    error: Some(format!(
+                        "'{}' failed: {e}.{}",
+                        s.description,
+                        if leftover > 0 {
+                            format!(" {leftover} item(s) could not be removed; delete those tagged '{COMMENT}'.")
+                        } else {
+                            " Everything this run created was removed.".into()
+                        }
+                    )),
+                });
             }
         }
     }
-    Ok(ApplyResult { created: made.len(), rolled_back: 0, error: None })
+    Ok(ApplyResult {
+        created: made.len(),
+        rolled_back: 0,
+        error: None,
+    })
 }
 
 #[cfg(test)]
@@ -175,10 +265,18 @@ mod tests {
         fn request(&self, m: &str, p: &str, b: Option<&Value>) -> Result<Value, RouterError> {
             let mut ex = self.existing.borrow_mut();
             match m {
-                "GET" => Ok(Value::Array(ex.iter().filter(|(path, _)| path == p).map(|(_, v)| v.clone()).collect())),
+                "GET" => Ok(Value::Array(
+                    ex.iter()
+                        .filter(|(path, _)| path == p)
+                        .map(|(_, v)| v.clone())
+                        .collect(),
+                )),
                 "PUT" => {
                     if self.fail_path == Some(p) {
-                        return Err(RouterError::Http { status: 400, message: "boom".into() });
+                        return Err(RouterError::Http {
+                            status: 400,
+                            message: "boom".into(),
+                        });
                     }
                     *self.n.borrow_mut() += 1;
                     let mut v = b.unwrap().clone();
@@ -188,21 +286,41 @@ mod tests {
                 }
                 _ => {
                     let before = ex.len();
-                    ex.retain(|(path, v)| format!("{path}/{}", v[".id"].as_str().unwrap_or("")) != p);
-                    if ex.len() == before { Err(RouterError::Http { status: 404, message: p.into() }) } else { Ok(json!({})) }
+                    ex.retain(|(path, v)| {
+                        format!("{path}/{}", v[".id"].as_str().unwrap_or("")) != p
+                    });
+                    if ex.len() == before {
+                        Err(RouterError::Http {
+                            status: 404,
+                            message: p.into(),
+                        })
+                    } else {
+                        Ok(json!({}))
+                    }
                 }
             }
         }
     }
     fn router(extra: Vec<(String, Value)>) -> Mock {
         let m = Mock::default();
-        m.existing.borrow_mut().push(("/rest/interface".into(), json!({"name":"bridge-lan"})));
-        m.existing.borrow_mut().push(("/rest/ip/address".into(), json!({"address":"192.168.88.1/24"})));
+        m.existing
+            .borrow_mut()
+            .push(("/rest/interface".into(), json!({"name":"bridge-lan"})));
+        m.existing.borrow_mut().push((
+            "/rest/ip/address".into(),
+            json!({"address":"192.168.88.1/24"}),
+        ));
         m.existing.borrow_mut().extend(extra);
         m
     }
     fn input() -> SetupInput {
-        SetupInput { name: "ovd".into(), interface: "bridge-lan".into(), gateway_cidr: "10.5.50.1/24".into(), dns_servers: "1.1.1.1, 8.8.8.8".into(), masquerade: true }
+        SetupInput {
+            name: "ovd".into(),
+            interface: "bridge-lan".into(),
+            gateway_cidr: "10.5.50.1/24".into(),
+            dns_servers: "1.1.1.1, 8.8.8.8".into(),
+            masquerade: true,
+        }
     }
 
     #[test]
@@ -227,14 +345,57 @@ mod tests {
     }
     #[test]
     fn refuses_bad_or_conflicting_input() {
-        let r = router(vec![("/rest/ip/hotspot".into(), json!({"interface":"bridge-lan","name":"x"}))]);
-        assert!(plan(&r, &input()).unwrap_err().contains("already exists on"));
+        let r = router(vec![(
+            "/rest/ip/hotspot".into(),
+            json!({"interface":"bridge-lan","name":"x"}),
+        )]);
+        assert!(plan(&r, &input())
+            .unwrap_err()
+            .contains("already exists on"));
         let r = router(vec![]);
-        for (cidr, msg) in [("192.168.88.1/24", "overlaps"), ("10.5.50.5/24", "first host"), ("10.5.50.1/30", "between"), ("nope", "10.5.50.1/24")] {
-            assert!(plan(&r, &SetupInput { gateway_cidr: cidr.into(), ..input() }).unwrap_err().contains(msg), "{cidr}");
+        for (cidr, msg) in [
+            ("192.168.88.1/24", "overlaps"),
+            ("10.5.50.5/24", "first host"),
+            ("10.5.50.1/30", "between"),
+            ("nope", "10.5.50.1/24"),
+        ] {
+            assert!(
+                plan(
+                    &r,
+                    &SetupInput {
+                        gateway_cidr: cidr.into(),
+                        ..input()
+                    }
+                )
+                .unwrap_err()
+                .contains(msg),
+                "{cidr}"
+            );
         }
-        assert!(plan(&r, &SetupInput { interface: "ether9".into(), ..input() }).unwrap_err().contains("does not exist"));
-        assert!(plan(&r, &SetupInput { dns_servers: "x".into(), ..input() }).is_err());
-        assert!(plan(&r, &SetupInput { name: "a b".into(), ..input() }).is_err());
+        assert!(plan(
+            &r,
+            &SetupInput {
+                interface: "ether9".into(),
+                ..input()
+            }
+        )
+        .unwrap_err()
+        .contains("does not exist"));
+        assert!(plan(
+            &r,
+            &SetupInput {
+                dns_servers: "x".into(),
+                ..input()
+            }
+        )
+        .is_err());
+        assert!(plan(
+            &r,
+            &SetupInput {
+                name: "a b".into(),
+                ..input()
+            }
+        )
+        .is_err());
     }
 }

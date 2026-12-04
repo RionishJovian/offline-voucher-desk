@@ -284,7 +284,8 @@ async fn upload_portal_to_router(
         let transport = router_transport(&app, &password)?;
         let up = router::portal_upload::upload_login(&transport, &html)?;
         if let Some(old) = up.previous {
-            let conn = rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
+            let conn =
+                rusqlite::Connection::open(db::database_path(&app)?).map_err(|e| e.to_string())?;
             conn.execute(
                 "INSERT INTO app_settings(key, value) VALUES('portal.router_backup', ?1)
                  ON CONFLICT(key) DO UPDATE SET value = excluded.value",
