@@ -8,11 +8,11 @@ pub fn database_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("offline-voucher-desk.sqlite3"))
 }
 
-pub fn initialize(path: &Path) -> Result<()> {
-    let connection = Connection::open(path)?;
-    connection.pragma_update(None, "foreign_keys", "ON")?;
-    connection.execute_batch(
-        "CREATE TABLE IF NOT EXISTS schema_migrations (
+// Versions 3 and 4 match rows already written by earlier builds. Both steps are
+// idempotent, so databases (and restored backups) of any age converge on them.
+const LATEST_VERSION: i64 = 4;
+
+const BASE_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
             version INTEGER PRIMARY KEY,
             applied_at TEXT NOT NULL
         );
@@ -72,34 +72,92 @@ pub fn initialize(path: &Path) -> Result<()> {
         CREATE TABLE IF NOT EXISTS app_settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
-        );",
-    )?;
+        );";
 
-    let has_plan_id: bool = {
-        let mut statement = connection.prepare("PRAGMA table_info(voucher_batches)")?;
-        let columns = statement.query_map([], |row| row.get::<_, String>(1))?;
-        columns
-            .collect::<Result<Vec<_>>>()?
-            .iter()
-            .any(|name| name == "plan_id")
-    };
+fn migrate_base(tx: &Connection) -> Result<()> {
+    tx.execute_batch(BASE_SCHEMA)
+}
+
+fn migrate_batch_plan_id(tx: &Connection) -> Result<()> {
+    let has_plan_id = tx
+        .prepare("PRAGMA table_info(voucher_batches)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>>>()?
+        .iter()
+        .any(|name| name == "plan_id");
     if !has_plan_id {
-        connection.execute(
+        tx.execute(
             "ALTER TABLE voucher_batches ADD COLUMN plan_id TEXT REFERENCES voucher_plans(id) ON DELETE RESTRICT",
             [],
         )?;
     }
-    connection.execute(
-        "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(3, datetime('now'))",
-        [],
+    Ok(())
+}
+
+type Migration = (i64, fn(&Connection) -> Result<()>);
+const MIGRATIONS: &[Migration] = &[(3, migrate_base), (4, migrate_batch_plan_id)];
+
+pub fn initialize(path: &Path) -> Result<()> {
+    let mut connection = Connection::open(path)?;
+    connection.pragma_update(None, "foreign_keys", "ON")?;
+    connection.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        );",
     )?;
-    connection.execute(
-        "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(4, datetime('now'))",
+    let newest: i64 = connection.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
         [],
+        |row| row.get(0),
     )?;
+    if newest > LATEST_VERSION {
+        return Err(rusqlite::Error::InvalidParameterName(format!(
+            "database schema v{newest} is newer than this app supports (v{LATEST_VERSION})"
+        )));
+    }
+    for (version, apply) in MIGRATIONS {
+        let applied: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
+            [version],
+            |row| row.get(0),
+        )?;
+        if applied {
+            continue;
+        }
+        let tx = connection.transaction()?;
+        apply(&tx)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(?1, datetime('now'))",
+            [version],
+        )?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
 pub fn list_recent_vouchers(path: &Path) -> Result<Vec<crate::vouchers::VoucherRow>> {
     crate::vouchers::list_vouchers(path, None, None, 30)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initialize_is_idempotent_and_rejects_newer_schema() {
+        let path = std::env::temp_dir().join(format!("ovd-mig-{}.sqlite3", uuid::Uuid::new_v4()));
+        initialize(&path).unwrap();
+        initialize(&path).unwrap();
+        let c = Connection::open(&path).unwrap();
+        let n: i64 = c
+            .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 2);
+        c.execute("INSERT INTO schema_migrations VALUES(99, 'x')", [])
+            .unwrap();
+        drop(c);
+        assert!(initialize(&path).is_err());
+        let _ = std::fs::remove_file(path);
+    }
 }

@@ -25,9 +25,14 @@ pub struct BatchResult {
     pub vouchers: Vec<VoucherRow>,
 }
 
+// No 0/O/1/I/L so printed slips are unambiguous: 31^6 (~887M) codes, not 1M.
+const CODE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
 fn unique_code(transaction: &Transaction<'_>) -> rusqlite::Result<String> {
     for _ in 0..100 {
-        let code = format!("{:06}", OsRng.gen_range(0..1_000_000_u32));
+        let code: String = (0..6)
+            .map(|_| CODE_ALPHABET[OsRng.gen_range(0..CODE_ALPHABET.len())] as char)
+            .collect();
         let exists: Option<String> = transaction
             .query_row(
                 "SELECT code FROM vouchers WHERE code = ?1",
@@ -199,14 +204,14 @@ mod tests {
     }
 
     #[test]
-    fn creates_unique_six_digit_codes_linked_to_plan() {
+    fn creates_unique_six_char_codes_linked_to_plan() {
         let (path, plan_id) = setup();
         let result = create_batch(&path, "Unit test".into(), plan_id.clone(), 100).unwrap();
         assert_eq!(result.count, 100);
         assert!(result
             .vouchers
             .iter()
-            .all(|v| v.code.len() == 6 && v.code.chars().all(|c| c.is_ascii_digit())));
+            .all(|v| v.code.len() == 6 && v.code.bytes().all(|c| CODE_ALPHABET.contains(&c))));
         let unique: std::collections::HashSet<_> =
             result.vouchers.iter().map(|v| &v.code).collect();
         assert_eq!(unique.len(), 100);
