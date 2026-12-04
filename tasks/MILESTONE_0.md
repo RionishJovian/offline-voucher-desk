@@ -4,14 +4,15 @@
 Create a clean, auditable repository and establish a reproducible starting point without changing or losing the original archive.
 
 ## Tasks
-- [ ] Create a new private GitHub repository named `offline-voucher-desk` (unless the owner explicitly chooses public).
-- [ ] Add this planning package's documentation and immutable archive baseline.
-- [ ] Record archive SHA-256 and per-file hashes in the baseline manifest.
-- [ ] Inspect and document the legacy app's current behaviour and known limitations.
-- [ ] Add `.gitignore`, security policy, contribution notes, and initial CI workflow.
-- [ ] Establish branch protection / PR-based workflow when repository settings permit.
+- [ ] Create a new private GitHub repository named `offline-voucher-desk` (unless the owner explicitly chooses public). _(Repository is currently public; the legacy archive was scanned and contains no secrets or real voucher codes.)_
+- [x] Add this planning package's documentation and immutable archive baseline.
+- [x] Record archive SHA-256 and per-file hashes in the baseline manifest.
+- [x] Inspect and document the legacy app's current behaviour and known limitations.
+- [x] Add `.gitignore`, security policy, contribution notes, and initial CI workflow.
+- [x] Establish branch protection / PR-based workflow when repository settings permit.
+- [x] Tag the commit that preserves the archive: `baseline-legacy-archive-v1` (`6d1cd17`).
 - [ ] Create Milestone 1 issue/task list.
-- [ ] Confirm no credentials, real voucher lists, production databases, or unencrypted backups are committed.
+- [x] Confirm no credentials, real voucher lists, production databases, or unencrypted backups are committed.
 
 ## Completion criteria
 1. Repository exists with a documented default branch.
